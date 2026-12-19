@@ -284,43 +284,102 @@ public sealed class CssManager : IDisposable
                             }
                         }
 
-                        // 2b) Inject a native-styled "Agent" nav item inside Gemini's left sidebar right under "New chat"
+                        // 2b) Inject a Trusted-Types-safe, native-styled "Agent" nav item inside Gemini's left sidebar
+                        //     (right under "New chat" / right above "Library"). NEVER use innerHTML on gemini.google.com!
                         if (!document.querySelector('[data-geminidesk-agent-btn="sidebar"]')) {
-                            const sidenav = document.querySelector('side-navigation-content, bard-sidenav, mat-sidenav, nav, aside');
-                            let newChatEl = sidenav
-                                ? sidenav.querySelector('[data-test-id="new-chat-button"], a[href="/app"]')
-                                : null;
-
-                            if (!newChatEl) {
-                                const navCandidates = document.querySelectorAll('a, button, [role="button"]');
-                                for (const el of navCandidates) {
-                                    const rect = el.getBoundingClientRect();
-                                    if (rect.width <= 0 || rect.height <= 0 || rect.left > 280 || rect.top > 220) continue;
-                                    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                                    if (txt === 'new chat' || txt === 'محادثة جديدة') {
-                                        newChatEl = el;
-                                        break;
+                            const getCleanLabel = (el) => {
+                                const aria = (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                                const cloneText = [];
+                                const walk = (node) => {
+                                    if (!node) return;
+                                    if (node.nodeType === 3) {
+                                        const t = (node.nodeValue || '').trim();
+                                        if (t) cloneText.push(t);
+                                        return;
                                     }
-                                }
-                            }
+                                    if (node.nodeType !== 1) return;
+                                    const tag = node.tagName;
+                                    if (tag === 'SVG' || tag === 'MAT-ICON' || tag === 'STYLE' || tag === 'SCRIPT') return;
+                                    const cls = typeof node.className === 'string' ? node.className : '';
+                                    if (/\b(mat-icon|google-symbols|material-icons|material-symbols)\b/i.test(cls)) return;
+                                    for (const child of node.childNodes) walk(child);
+                                };
+                                walk(el);
+                                const text = cloneText.join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
+                                return text || aria;
+                            };
 
-                            if (newChatEl && newChatEl.parentElement) {
-                                const insertTarget = newChatEl.closest('side-nav-action-button') || newChatEl;
-                                const sideBtn = document.createElement('button');
-                                sideBtn.type = 'button';
-                                sideBtn.setAttribute('data-geminidesk-agent-btn', 'sidebar');
-                                sideBtn.title = 'Switch to Agent mode (Ctrl+Shift+A)';
-                                sideBtn.innerHTML =
-                                    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
-                                    '<polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>' +
-                                    '<span>Agent</span>';
-                                sideBtn.addEventListener('click', (ev) => {
+                            const createAgentSidebarButton = () => {
+                                const btn = document.createElement('button');
+                                btn.type = 'button';
+                                btn.setAttribute('data-geminidesk-agent-btn', 'sidebar');
+                                btn.title = 'Switch to Agent mode (Ctrl+Shift+A)';
+
+                                const svgNS = 'http://www.w3.org/2000/svg';
+                                const svg = document.createElementNS(svgNS, 'svg');
+                                svg.setAttribute('width', '18');
+                                svg.setAttribute('height', '18');
+                                svg.setAttribute('viewBox', '0 0 24 24');
+                                svg.setAttribute('fill', 'none');
+                                svg.setAttribute('stroke', 'currentColor');
+                                svg.setAttribute('stroke-width', '1.8');
+                                svg.setAttribute('stroke-linecap', 'round');
+                                svg.setAttribute('stroke-linejoin', 'round');
+
+                                const poly = document.createElementNS(svgNS, 'polyline');
+                                poly.setAttribute('points', '4 17 10 11 4 5');
+                                const line = document.createElementNS(svgNS, 'line');
+                                line.setAttribute('x1', '12');
+                                line.setAttribute('y1', '19');
+                                line.setAttribute('x2', '20');
+                                line.setAttribute('y2', '19');
+                                svg.appendChild(poly);
+                                svg.appendChild(line);
+
+                                const label = document.createElement('span');
+                                label.textContent = 'Agent';
+
+                                btn.appendChild(svg);
+                                btn.appendChild(label);
+
+                                btn.addEventListener('click', (ev) => {
                                     ev.preventDefault();
                                     ev.stopPropagation();
                                     if (window.chrome && window.chrome.webview) {
                                         window.chrome.webview.postMessage({ type: 'switch_to_agent' });
                                     }
                                 });
+                                return btn;
+                            };
+
+                            const navEls = document.querySelectorAll('a, button, [role="button"], [role="menuitem"], [role="listitem"]');
+                            let libraryEl = null;
+                            let newChatEl = null;
+
+                            for (const el of navEls) {
+                                const rect = el.getBoundingClientRect();
+                                if (rect.width <= 20 || rect.height <= 16 || rect.left > 240 || rect.top > 420) continue;
+                                const lbl = getCleanLabel(el);
+                                if (!libraryEl && (lbl === 'library' || lbl === 'المكتبة' || lbl === 'images' || lbl === 'الصور')) {
+                                    libraryEl = el;
+                                }
+                                if (!newChatEl && (lbl === 'new chat' || lbl === 'محادثة جديدة')) {
+                                    newChatEl = el;
+                                }
+                            }
+
+                            if (libraryEl && libraryEl.parentElement) {
+                                // Climb up to the direct nav-row item inside the Library/Images/Scheduled list
+                                let row = libraryEl;
+                                for (let d = 0; d < 3 && row.parentElement; d++) {
+                                    if (row.parentElement.children.length >= 3) break;
+                                    row = row.parentElement;
+                                }
+                                const sideBtn = createAgentSidebarButton();
+                                row.parentElement.insertBefore(sideBtn, row);
+                            } else if (newChatEl && newChatEl.parentElement) {
+                                const insertTarget = newChatEl.closest('side-nav-action-button') || newChatEl;
+                                const sideBtn = createAgentSidebarButton();
                                 insertTarget.insertAdjacentElement('afterend', sideBtn);
                             }
                         }
