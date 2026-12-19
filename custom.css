@@ -1,0 +1,501 @@
+/* ==========================================================================
+   GeminiDesk custom.css
+   Imported verbatim from Chrome Stylus styles active on gemini.google.com:
+     1) Gemini Dark
+     2) Arabic Font 2
+     3) selection color
+   Plus GeminiDesk Glassmorphism & Seamless UI Polish below.
+   Edit this file and save — GeminiDesk live-reloads it automatically!
+   ========================================================================== */
+
+/* --- 1) Gemini Dark --- */
+/* خلفية Gemini أسود تماماً */
+.theme-host.dark-theme,
+body.dark-theme {
+  --lumi-sys-color--surface: #000 !important;
+  --gem-sys-color--surface: #000 !important;
+  --mat-tooltip-supporting-text-color: #F1F3F4 !important;
+  --mdc-plain-tooltip-supporting-text-color: #F1F3F4 !important;
+  --mdc-plain-tooltip-container-color: rgba(18, 18, 18, 0.78) !important;
+}
+
+body.lm-component-theme {
+  background-color: #000 !important;
+}
+
+/* --- 2) Arabic Font 2 --- */
+/* ==================== Google Sans ==================== */
+@font-face {
+    font-family: 'Google Sans';
+    src: local('Segoe UI');
+    font-weight: 100 900;
+}
+
+/* ==================== Google Sans Flex (تغطي عناوين جيميناي بكافة أوزانها) ==================== */
+@font-face {
+    font-family: 'Google Sans Flex';
+    src: local('Segoe UI');
+    font-weight: 100 900;
+}
+
+/* ==================== Arial ==================== */
+@font-face {
+    font-family: 'Arial';
+    src: local('Segoe UI');
+    font-weight: 100 900;
+}
+
+/* ==================== Times New Roman ==================== */
+@font-face {
+    font-family: 'Times New Roman';
+    src: local('Segoe UI');
+    font-weight: 100 900;
+}
+
+/* ==================== Tahoma ==================== */
+@font-face {
+    font-family: 'Tahoma';
+    src: local('Segoe UI');
+    font-weight: 100 900;
+}
+
+/* ==================== Courier New (الأكواد البرمجية) ==================== */
+@font-face {
+    font-family: 'Courier New';
+    src: local('Consolas');
+    font-weight: 100 900;
+}
+
+/* --- 3) selection color --- */
+/* تغيير لون التحديد في كل المواقع بشكل عام */
+:root ::selection {
+    background-color: #35cdcd !important; /* استبدل هذا بلون الخلفية الذي تفضله (هنا أصفر كمثال) */
+    color: #000000 !important;            /* لون النص أثناء التحديد (هنا أسود) */
+}
+
+/* 
+   استثناء المواقع التي قامت بتعريف لون تحديد خاص بها مسبقاً 
+   لحماية الهوية البصرية للمواقع والشركات
+*/
+@media (prefers-color-scheme: dark) {
+    /* يمكنك هنا تخصيص لون مختلف للتحديد في الوضع الداكن العام إذا أردت */
+}
+
+/* ==========================================================================
+   4) GeminiDesk UI Polish & Frosted Translucent Glassmorphism
+   ========================================================================== */
+
+/* --- 4a) Hide "Get app" promo button --- */
+[data-geminidesk-hidden="get-app"],
+button[aria-label*="Get app" i],
+a[aria-label*="Get app" i],
+button[aria-label*="Get the app" i],
+a[aria-label*="Get the app" i],
+button[aria-label*="Download app" i],
+a[aria-label*="Download app" i],
+button[data-test-id*="get-app" i],
+a[data-test-id*="get-app" i],
+get-app-button,
+upsell-button {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+/* --- 4b) Frosted Glass Main Prompt Input Box (macOS Gemini rounded pill) --- */
+/* Reset any outer wrappers so NO sharp rectangle border/background ever appears */
+input-area-container,
+fieldset.input-area-container,
+.input-area-container,
+input-area-container .input-area-container,
+.input-area-container .input-area-container {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 34px !important;
+}
+
+/* Apply TRUE translucent frosted glass (#0F1014 tint) to the rounded composer pill */
+input-area-container .input-area,
+.input-area-container .input-area,
+input-area-container > .text-input-field,
+.text-input-field:not(.text-input-field *) {
+    --gem-sys-color--surface-container: transparent !important;
+    --gem-sys-color--surface-container-low: transparent !important;
+    --gem-sys-color--surface-container-high: transparent !important;
+    --lumi-sys-color--surface-container: transparent !important;
+    --lumi-sys-color--surface-container-low: transparent !important;
+    --lumi-sys-color--surface-container-high: transparent !important;
+    --mat-sys-surface-container: transparent !important;
+    background: rgba(15, 16, 20, 0.34) !important;
+    background-color: rgba(15, 16, 20, 0.34) !important;
+    backdrop-filter: blur(24px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-radius: 34px !important;
+    overflow: hidden !important;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease !important;
+}
+
+input-area-container .input-area:focus-within,
+.input-area-container .input-area:focus-within,
+.text-input-field:not(.text-input-field *):focus-within {
+    border-color: rgba(255, 255, 255, 0.10) !important;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+/* Keep ONLY the prompt editor's own wrapper layers transparent (NEVER use wildcard '*' which would strip popups/menus/badges!) */
+input-area-container .input-area > .text-input-field,
+input-area-container .input-area .text-input-field-main-area,
+input-area-container .input-area .text-input-field-textarea-wrapper,
+input-area-container .input-area .input-area-wrapper,
+input-area-container .input-area .input-box-container,
+input-area-container .input-area .leading-actions-wrapper,
+input-area-container .input-area .trailing-actions-wrapper,
+input-area-container .input-area .input-buttons-wrapper-bottom,
+input-area-container .input-area .input-buttons-wrapper-top,
+input-area-container .input-area rich-textarea,
+input-area-container .input-area rich-textarea > div,
+input-area-container .input-area .ql-container,
+input-area-container .input-area .ql-editor,
+.text-input-field > .text-input-field-main-area,
+.text-input-field > .text-input-field-textarea-wrapper,
+.text-input-field rich-textarea,
+.text-input-field rich-textarea > div,
+.text-input-field .ql-container,
+.text-input-field .ql-editor {
+    background: transparent !important;
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* Smoothly fade scrolled chat text behind and below the prompt box (zero text collision) */
+infinite-scroller.chat-history,
+chat-window infinite-scroller,
+.chat-history-scroll-container {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 135px), rgba(0, 0, 0, 0.35) calc(100% - 75px), transparent calc(100% - 22px)) !important;
+    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 135px), rgba(0, 0, 0, 0.35) calc(100% - 75px), transparent calc(100% - 22px)) !important;
+}
+
+/* Main chat bottom gradient ONLY (strictly scoped to chat-window / input-area-container) */
+chat-window .input-gradient,
+chat-window .bottom-gradient,
+main .input-gradient,
+input-area-container::before,
+.input-area-container::before {
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.72) 42%, rgba(0, 0, 0, 0.96) 78%, #000000 100%) !important;
+    pointer-events: none !important;
+}
+
+/* Sidebar top & bottom fade matching #0F1014 seamlessly (no pure black band anywhere) */
+bard-sidenav .bottom-gradient,
+side-navigation-content .bottom-gradient,
+bard-sidenav .input-gradient,
+side-navigation-content .input-gradient,
+bard-sidenav [class*="bottom-gradient" i],
+side-navigation-content [class*="bottom-gradient" i],
+bard-sidenav .scroll-mask-bottom,
+side-navigation-content .scroll-mask-bottom,
+bard-sidenav .sidenav-with-history-container::after,
+side-navigation-content .sidenav-with-history-container::after,
+bard-sidenav .side-nav-scrollable-container::after,
+side-navigation-content .side-nav-scrollable-container::after {
+    background: linear-gradient(to bottom, rgba(15, 16, 20, 0) 0%, #0F1014 100%) !important;
+    pointer-events: none !important;
+}
+
+bard-sidenav .top-gradient,
+side-navigation-content .top-gradient,
+bard-sidenav [class*="top-gradient" i],
+side-navigation-content [class*="top-gradient" i],
+bard-sidenav .scroll-mask-top,
+side-navigation-content .scroll-mask-top,
+bard-sidenav .sidenav-with-history-container::before,
+side-navigation-content .sidenav-with-history-container::before,
+bard-sidenav .side-nav-scrollable-container::before,
+side-navigation-content .side-nav-scrollable-container::before {
+    background: linear-gradient(to top, rgba(15, 16, 20, 0) 0%, #0F1014 100%) !important;
+    pointer-events: none !important;
+}
+
+/* Smooth fade mask on the sidebar scroll list instead of a black overlay bar */
+bard-sidenav infinite-scroller,
+side-navigation-content infinite-scroller,
+bard-sidenav .overflow-container {
+    background: transparent !important;
+}
+
+/* Catch Gemini's generic fade/gradient wrapper inside sidebar without inverting top-gradient direction */
+bard-sidenav [class*="gradient" i],
+side-navigation-content [class*="gradient" i] {
+    --gem-sys-color--surface: #0F1014 !important;
+    --lumi-sys-color--surface: #0F1014 !important;
+    --gem-sys-color--surface-container-low: #0F1014 !important;
+    --gem-sys-color--surface-container: #0F1014 !important;
+}
+
+/* --- 4c) Frosted Glass "Chat | Task" Segmented Pill Switcher --- */
+[data-geminidesk-pill="container"] {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3px !important;
+    padding: 4px !important;
+    border-radius: 999px !important;
+    box-sizing: border-box !important;
+    background: rgba(255, 255, 255, 0.055) !important;
+    backdrop-filter: blur(22px) saturate(145%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.13) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+/* Strip Gemini's native opaque active pill / indicator wrapper so no double-pill halo appears */
+[data-geminidesk-pill="container"] > *:not([data-geminidesk-pill="segment"]),
+[data-geminidesk-pill="container"] .mat-mdc-button-persistent-ripple,
+[data-geminidesk-pill="container"] .mdc-button__ripple,
+[data-geminidesk-pill="container"] .mat-ripple,
+[data-geminidesk-pill="segment"]::before,
+[data-geminidesk-pill="segment"]::after {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+[data-geminidesk-pill="segment"] {
+    position: relative !important;
+    z-index: 1 !important;
+    border-radius: 999px !important;
+    border: 1px solid transparent !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    color: rgba(255, 255, 255, 0.72) !important;
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease !important;
+}
+
+[data-geminidesk-pill="segment"]:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #FFFFFF !important;
+}
+
+[data-geminidesk-pill="segment"][aria-selected="true"],
+[data-geminidesk-pill="segment"][aria-pressed="true"],
+[data-geminidesk-pill="segment"][aria-checked="true"],
+[data-geminidesk-pill="segment"].selected,
+[data-geminidesk-pill="segment"].active,
+[data-geminidesk-pill="segment"].mat-mdc-chip-selected,
+[data-geminidesk-pill="segment"].is-active {
+    background: rgba(255, 255, 255, 0.16) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: #FFFFFF !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* --- 4d) Seamless Dark Slate Sidebar (matches titlebar #0F1014 like Antigravity) --- */
+bard-sidenav,
+.mat-drawer.mat-sidenav,
+side-navigation-content {
+    --gem-sys-color--surface: #0F1014 !important;
+    --lumi-sys-color--surface: #0F1014 !important;
+    --gem-sys-color--surface-container-low: #0F1014 !important;
+    --gem-sys-color--surface-container: #0F1014 !important;
+    --mat-sys-surface: #0F1014 !important;
+    background: #0F1014 !important;
+    background-color: #0F1014 !important;
+    backdrop-filter: blur(28px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(28px) saturate(135%) !important;
+}
+
+bard-sidenav,
+.mat-drawer.mat-sidenav {
+    border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+
+/* Prevent double opaque gray layers inside sidebar */
+bard-sidenav .sidenav-with-history-container,
+bard-sidenav .side-nav-scrollable-container,
+bard-sidenav .overflow-container,
+side-navigation-content .sidenav-with-history-container,
+side-navigation-content .side-nav-menu-button,
+side-navigation-v2 {
+    background: transparent !important;
+    background-color: transparent !important;
+}
+
+/* Subtle glass highlight on hovered/selected sidebar nav items */
+bard-sidenav a:hover,
+bard-sidenav button:hover,
+side-navigation-content .conversation:hover {
+    background-color: rgba(255, 255, 255, 0.065) !important;
+}
+
+side-navigation-content .conversation.selected,
+bard-sidenav [aria-current="page"],
+bard-sidenav .selected {
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+
+/* --- 4e) User Prompt Bubbles --- */
+.user-query-bubble-with-background,
+user-query-content .user-query-bubble-with-background {
+    background: rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(20px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.11) !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+    color: #FFFFFF !important;
+}
+
+/* --- 4f) Tooltips — Crisp Readable Light Text on Neutral Dark Frosted Glass --- */
+.mat-mdc-tooltip-surface,
+.mdc-tooltip__surface,
+.mat-mdc-tooltip .mdc-tooltip__surface,
+[role="tooltip"],
+[data-geminidesk-overlay="tooltip"] .mdc-tooltip__surface,
+[data-geminidesk-overlay="tooltip"] .mat-mdc-tooltip-surface {
+    background: rgba(18, 18, 18, 0.78) !important;
+    background-color: rgba(18, 18, 18, 0.78) !important;
+    color: #F1F3F4 !important;
+    backdrop-filter: blur(18px) saturate(140%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+.mat-mdc-tooltip-surface *,
+.mdc-tooltip__surface *,
+[role="tooltip"] *,
+[data-geminidesk-overlay="tooltip"] * {
+    color: #F1F3F4 !important;
+}
+
+/* --- 4g) Menus, Submenus, Dropdowns, Popovers, Dialogs & Model Switcher (Translucent Frosted Glass) --- */
+/* Force all Material/Gemini surface container tokens transparent inside overlays so nested submenus never go solid */
+.cdk-overlay-container,
+.cdk-overlay-pane {
+    --mat-menu-container-color: transparent !important;
+    --mat-sys-surface-container: transparent !important;
+    --mat-sys-surface-container-low: transparent !important;
+    --mat-sys-surface-container-high: transparent !important;
+    --gem-sys-color--surface-container: transparent !important;
+    --gem-sys-color--surface-container-low: transparent !important;
+    --gem-sys-color--surface-container-high: transparent !important;
+    --gem-sys-color--surface-container-highest: rgba(255, 255, 255, 0.08) !important;
+    --lumi-sys-color--surface-container: transparent !important;
+    --lumi-sys-color--surface-container-low: transparent !important;
+    --lumi-sys-color--surface-container-high: transparent !important;
+    --lumi-sys-color--surface-container-highest: rgba(255, 255, 255, 0.08) !important;
+}
+
+.cdk-overlay-pane [data-geminidesk-overlay="glass-menu"],
+[data-geminidesk-overlay="glass-menu"],
+.cdk-overlay-pane .mat-mdc-menu-panel,
+.cdk-overlay-pane .mat-mdc-select-panel,
+.cdk-overlay-pane .mat-mdc-dialog-surface,
+.cdk-overlay-pane .mdc-menu-surface,
+.cdk-overlay-pane > div > .mat-mdc-menu-panel,
+.cdk-overlay-pane > .mat-mdc-menu-panel,
+.cdk-overlay-pane > .bard-mode-list-container,
+.cdk-overlay-pane > div > .bard-mode-list-container,
+.cdk-overlay-pane > .menu-inner-container,
+.cdk-overlay-pane > div > .menu-inner-container,
+.cdk-overlay-pane [role="menu"],
+.cdk-overlay-pane [role="listbox"],
+.mat-mdc-menu-panel,
+.mat-mdc-dialog-surface,
+.mdc-menu-surface {
+    background: rgba(20, 20, 24, 0.56) !important;
+    background-color: rgba(20, 20, 24, 0.56) !important;
+    backdrop-filter: blur(22px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 18px !important;
+    overflow: hidden !important;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Prevent opaque inner Angular wrappers INSIDE a glass menu from covering it (never strip the glass container itself) */
+[data-geminidesk-overlay="glass-menu"] :is(.mat-mdc-menu-content, .bard-mode-list-container, .menu-inner-container, mat-action-list, .mdc-list):not([data-geminidesk-overlay="glass-menu"]),
+.mat-mdc-menu-panel :is(.mat-mdc-menu-content, .bard-mode-list-container, .menu-inner-container, mat-action-list, .mdc-list):not([data-geminidesk-overlay="glass-menu"]) {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+}
+
+/* Avoid double glass border when [role="menu"] sits directly inside .mat-mdc-menu-panel or glass-menu */
+.mat-mdc-menu-panel > [role="menu"],
+.mat-mdc-menu-panel .mat-mdc-menu-content > [role="menu"],
+[data-geminidesk-overlay="glass-menu"] > [role="menu"] {
+    background: transparent !important;
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+/* Rounded menu items so hover highlights NEVER show square corners */
+[data-geminidesk-overlay="glass-menu"] .mat-mdc-menu-item,
+[data-geminidesk-overlay="glass-menu"] [role="menuitem"],
+[data-geminidesk-overlay="glass-menu"] button,
+.mat-mdc-menu-panel .mat-mdc-menu-item,
+.mat-mdc-menu-panel [role="menuitem"] {
+    border-radius: 12px !important;
+    overflow: hidden !important;
+}
+
+[data-geminidesk-overlay="glass-menu"] button:hover,
+[data-geminidesk-overlay="glass-menu"] [role="menuitem"]:hover,
+.mat-mdc-menu-panel .mat-mdc-menu-item:hover {
+    background: rgba(255, 255, 255, 0.09) !important;
+    border-radius: 12px !important;
+}
+
+/* --- 4g) Starter Prompt / Suggestion Cards --- */
+.suggestion-card,
+zero-state-suggestion-card,
+.prompt-suggestion-button {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(18px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+    transition: background-color 160ms ease, border-color 160ms ease !important;
+}
+
+.suggestion-card:hover,
+zero-state-suggestion-card:hover,
+.prompt-suggestion-button:hover {
+    background: rgba(255, 255, 255, 0.09) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* --- 4h) Subtle Dark Glass Scrollbars --- */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.24);
+}
