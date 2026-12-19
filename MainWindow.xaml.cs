@@ -23,6 +23,12 @@ public partial class MainWindow : Window
         Full
     }
 
+    private enum ContentViewMode
+    {
+        Web,
+        Agent
+    }
+
     // BGR format for DWMWA_BORDER_COLOR
     private const uint ChromeBorderColorBgr = 0x001B1716; // #16171B
 
@@ -33,12 +39,15 @@ public partial class MainWindow : Window
     private readonly GeminiBridge _geminiBridge;
     private readonly TrayService _trayService;
     private readonly PillWindow _pillWindow;
+    private readonly AgyAgentService _agyService;
     private readonly TaskCompletionSource<bool> _webViewReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherTimer _statusToastTimer;
 
+    private CoreWebView2Environment? _sharedWebViewEnv;
     private IntPtr _hwnd = IntPtr.Zero;
     private HwndSource? _hwndSource;
     private WindowMode _mode = WindowMode.Hidden;
+    private ContentViewMode _contentView = ContentViewMode.Web;
     private bool _isTransitioning;
     private bool _webViewInitStarted;
     private bool _isSending;
@@ -61,6 +70,7 @@ public partial class MainWindow : Window
         _geminiBridge = new GeminiBridge();
         _trayService = new TrayService(_settings.EnableCopilotKey, _settings.EnableAltShiftSpace);
         _pillWindow = new PillWindow(_settings);
+        _agyService = new AgyAgentService();
 
         _statusToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         _statusToastTimer.Tick += (_, _) =>
@@ -90,9 +100,14 @@ public partial class MainWindow : Window
         {
             CancelPillStreamPolling();
             SwitchToFullMode(forceMaximize: true);
+            if (_lastPillWasAgent)
+            {
+                _ = SwitchContentViewAsync(ContentViewMode.Agent, _pillAgentSessionId);
+            }
         };
         _pillWindow.StopGenerationRequested += OnPillStopGenerationRequested;
         _pillWindow.NewChatRequested += OnPillNewChatRequested;
+        WireAgentService();
 
         _cssManager.CssReloaded += _ =>
         {
@@ -285,6 +300,7 @@ public partial class MainWindow : Window
                 browserExecutableFolder: null,
                 userDataFolder: AppPaths.WebView2UserDataFolder,
                 options: envOptions);
+            _sharedWebViewEnv = env;
 
             await GeminiWebView.EnsureCoreWebView2Async(env);
 
@@ -948,6 +964,13 @@ public partial class MainWindow : Window
 
     private async void OnPillStopGenerationRequested()
     {
+        if (_pillAgentRunning)
+        {
+            await CancelPillAgentTurnAsync();
+            _pillWindow.UpdateStreamingResponse(new GeminiResponseUpdate(string.Empty, false, false, true));
+            return;
+        }
+
         CancelPillStreamPolling();
         try
         {
@@ -963,6 +986,12 @@ public partial class MainWindow : Window
 
     private async void OnPillNewChatRequested()
     {
+        if (_pillWindow.IsAgentMode || _lastPillWasAgent)
+        {
+            ResetPillAgentSession();
+            return;
+        }
+
         CancelPillStreamPolling();
         try
         {
@@ -979,6 +1008,13 @@ public partial class MainWindow : Window
 
     private async void OnPillPromptSubmitted(PillSubmissionRequest request)
     {
+        if (request.IsAgentMode)
+        {
+            await HandlePillAgentPromptAsync(request);
+            return;
+        }
+
+        _lastPillWasAgent = false;
         if (_isSending) return;
         _isSending = true;
 
@@ -1114,6 +1150,13 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (_contentView == ContentViewMode.Agent)
+            {
+                PostToAgentUi(new { type = "new_chat_command" });
+                ShowStatusToast("New Agent session");
+                return;
+            }
+
             await _geminiBridge.NavigateNewChatAsync();
             ShowStatusToast("New chat");
         }
@@ -1225,8 +1268,22 @@ public partial class MainWindow : Window
                 if (e.Key == Key.N && (_mode == WindowMode.MiniChat || _mode == WindowMode.Full))
                 {
                     e.Handled = true;
-                    await _geminiBridge.NavigateNewChatAsync();
-                    ShowStatusToast("New chat");
+                    if (_contentView == ContentViewMode.Agent)
+                    {
+                        PostToAgentUi(new { type = "new_chat_command" });
+                        ShowStatusToast("New Agent session");
+                    }
+                    else
+                    {
+                        await _geminiBridge.NavigateNewChatAsync();
+                        ShowStatusToast("New chat");
+                    }
+                }
+                else if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+                {
+                    e.Handled = true;
+                    var next = _contentView == ContentViewMode.Web ? ContentViewMode.Agent : ContentViewMode.Web;
+                    await SwitchContentViewAsync(next);
                 }
                 else if (e.Key == Key.R && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
                 {
@@ -1332,6 +1389,8 @@ public partial class MainWindow : Window
         try { _hotkeyService.Dispose(); } catch { }
         try { _cssManager.Dispose(); } catch { }
         try { _trayService.Dispose(); } catch { }
+        try { _agyService.Dispose(); } catch { }
+        try { AgentWebView.Dispose(); } catch { }
         try { GeminiWebView.Dispose(); } catch { }
     }
 

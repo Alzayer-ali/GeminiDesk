@@ -28,6 +28,11 @@ public sealed class AppSettings
 
     public double ZoomFactor { get; set; } = 1.0;
 
+    public string? AgentWorkspaceDir { get; set; }
+    public string? AgentModel { get; set; }
+    public string? AgentThoughtLevel { get; set; }
+    public string? AgentMode { get; set; } = "default";
+
     public static AppSettings Load()
     {
         try

@@ -19,6 +19,7 @@ public sealed record PillSubmissionRequest(
     IReadOnlyList<AttachmentItem> Attachments,
     bool StartNewChat,
     bool IsTaskMode,
+    bool IsAgentMode,
     Rect CardScreenAnchorDip);
 
 public partial class PillWindow : Window
@@ -82,6 +83,7 @@ public partial class PillWindow : Window
     public bool IsCapturingScreen => _isCapturingScreen;
     public bool IsOpeningFileDialog => _isOpeningFileDialog;
     public bool IsTaskMode => TaskModeButton.IsChecked == true;
+    public bool IsAgentMode => AgentModeButton.IsChecked == true;
     public bool IsExpanded => _isExpanded;
 
     public event Action<PillSubmissionRequest>? PromptSubmitted;
@@ -540,6 +542,7 @@ public partial class PillWindow : Window
         var attachments = _attachments.Select(a => a.Item).ToList();
         bool startNewChat = PillNewChatToggle.IsChecked == true;
         bool isTaskMode = IsTaskMode;
+        bool isAgentMode = IsAgentMode;
 
         if (string.IsNullOrWhiteSpace(prompt) && attachments.Count == 0)
             return;
@@ -579,7 +582,7 @@ public partial class PillWindow : Window
         UpdateHeaderPresentation(isStreaming: true, isThinking: true);
         UpdateSendButtonState();
 
-        PromptSubmitted?.Invoke(new PillSubmissionRequest(prompt, attachments, startNewChat, isTaskMode, anchor));
+        PromptSubmitted?.Invoke(new PillSubmissionRequest(prompt, attachments, startNewChat, isTaskMode, isAgentMode, anchor));
     }
 
     // =========================================================================
@@ -661,6 +664,19 @@ public partial class PillWindow : Window
         VoicePulseDot.BeginAnimation(OpacityProperty, null);
         VoicePulseDot.Opacity = 1.0;
         VoiceListeningBanner.Visibility = Visibility.Collapsed;
+    }
+
+    public void UpdateStreamingStatus(string statusText)
+    {
+        if (!_isExpanded || _activeTurn is null || string.IsNullOrWhiteSpace(statusText))
+            return;
+
+        if (string.IsNullOrWhiteSpace(_activeTurn.Markdown))
+        {
+            _activeTurn.ThinkingText.Text = statusText;
+            _activeTurn.ThinkingText.Foreground = MutedTextBrush;
+            _activeTurn.ThinkingText.Visibility = Visibility.Visible;
+        }
     }
 
     /// <summary>
@@ -822,7 +838,7 @@ public partial class PillWindow : Window
 
             ComposerInputRow.MinHeight = 58;
             PromptInputContainer.Margin = new Thickness(0, 5, 12, 4);
-            PromptPlaceholder.Text = "Ask Gemini";
+            PromptPlaceholder.Text = IsAgentMode ? "Ask Agent" : "Ask Gemini";
             PromptPlaceholder.FontSize = 19;
             PromptPlaceholder.Foreground = (Brush)FindResource("PlaceholderTextBrush");
             ScreenCaptureButton.Background = (Brush)FindResource("CaptureCircleBrush");
@@ -1223,6 +1239,10 @@ public partial class PillWindow : Window
 
     private void ModeSegment_Click(object sender, RoutedEventArgs e)
     {
+        if (!_isExpanded)
+        {
+            PromptPlaceholder.Text = IsAgentMode ? "Ask Agent" : "Ask Gemini";
+        }
         PromptTextBox.Focus();
     }
 

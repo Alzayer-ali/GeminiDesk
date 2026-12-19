@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeminiDesk Agent</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="dark-theme">
+  <div id="app" class="app-shell">
+    <!-- Collapsible Left Sidebar (#0F1014 matching GeminiDesk seamless chrome) -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <button id="sidebarToggleBtn" class="icon-btn" title="Toggle sidebar" aria-label="Toggle sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+        </button>
+        <button id="newChatBtn" class="new-chat-pill" title="New Agent session (Ctrl+N)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          <span>New chat</span>
+        </button>
+      </div>
+
+      <div class="sidebar-section-header">
+        <span>Recent</span>
+        <button id="refreshSessionsBtn" class="micro-icon-btn" title="Refresh conversations" aria-label="Refresh conversations">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-list-wrap">
+        <div class="sidebar-fade sidebar-fade-top"></div>
+        <div id="sessionsList" class="sessions-list">
+          <div class="sessions-empty">Loading conversations...</div>
+        </div>
+        <div class="sidebar-fade sidebar-fade-bottom"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="workspaceBtn" class="workspace-btn" title="Change working folder for Agent">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span id="workspaceLabel" class="workspace-label">C:\Users\alial</span>
+        </button>
+
+        <div class="engine-footer-row">
+          <div class="engine-status" id="engineStatusPill">
+            <span class="status-dot" id="engineStatusDot"></span>
+            <span id="engineStatusText">Connecting...</span>
+          </div>
+          <div class="engine-actions">
+            <span id="tierBadge" class="tier-badge">Pro</span>
+            <button id="stopEngineBtn" class="micro-icon-btn" title="Stop Agent engine to free RAM" aria-label="Stop Agent engine">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+                <line x1="12" y1="2" x2="12" y2="12"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Pure OLED Canvas -->
+    <main id="mainCanvas" class="main-canvas empty-state">
+      <!-- Subtle top bar inside canvas -->
+      <header class="canvas-topbar">
+        <div class="canvas-topbar-left">
+          <button id="sidebarExpandBtn" class="icon-btn collapsed-only" title="Open sidebar" aria-label="Open sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7"></line>
+              <line x1="4" y1="12" x2="20" y2="12"></line>
+              <line x1="4" y1="17" x2="20" y2="17"></line>
+            </svg>
+          </button>
+          <span id="chatTitleText" class="chat-title-text">Agent</span>
+        </div>
+        <div class="canvas-topbar-right">
+          <span id="contextUsagePill" class="context-usage-pill hidden" title="Context window usage">0 / 1M</span>
+        </div>
+      </header>
+
+      <!-- Ambient subtle radial glow shown ONLY on empty greeting screen -->
+      <div class="home-ambient-glow" aria-hidden="true"></div>
+
+      <!-- Greeting Screen -->
+      <section id="greetingView" class="greeting-view">
+        <h1 class="greeting-title">Where should we start?</h1>
+        <p class="greeting-subtitle">Local PC Agent powered by Antigravity — files, terminal &amp; MCP</p>
+      </section>
+
+      <!-- Scrollable Conversation Stream -->
+      <section id="messagesScroll" class="messages-scroll">
+        <div id="messagesContainer" class="messages-container"></div>
+      </section>
+
+      <!-- Bottom Frosted Glass Composer with smooth #000 fade skirt -->
+      <div class="composer-dock">
+        <div id="composerDropHint" class="drop-hint hidden">Drop files to attach</div>
+
+        <div class="composer-shell" id="composerShell">
+          <!-- Attached files chips -->
+          <div id="attachmentsRow" class="attachments-row hidden"></div>
+
+          <!-- Textarea Row -->
+          <div class="composer-input-wrap">
+            <textarea
+              id="promptInput"
+              class="prompt-input"
+              rows="1"
+              placeholder="Ask Agent"
+              autocomplete="off"
+              spellcheck="true"></textarea>
+          </div>
+
+          <!-- Controls Row -->
+          <div class="composer-toolbar">
+            <div class="toolbar-left">
+              <button id="attachBtn" class="composer-circle-btn" title="Attach files or paste images (Ctrl+V)" aria-label="Attach files">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </button>
+
+              <!-- Permission Mode Glass Pill -->
+              <div class="popover-anchor">
+                <button id="modePickerBtn" class="composer-pill-btn" title="Agent permission mode">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                  </svg>
+                  <span id="modePickerLabel">Ask</span>
+                  <svg class="chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </button>
+                <div id="modePopover" class="glass-popover mode-popover hidden"></div>
+              </div>
+            </div>
+
+            <div class="toolbar-right">
+              <!-- Model + Thinking Level Glass Picker (matching Gemini's Helium v) -->
+              <div class="popover-anchor">
+                <button id="modelPickerBtn" class="composer-pill-btn model-picker-btn" title="Choose model &amp; thinking level">
+                  <span id="modelPickerLabel">Neon</span>
+                  <span id="thoughtMiniBadge" class="thought-mini-badge">High</span>
+                  <svg class="chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </button>
+
+                <div id="modelPopover" class="glass-popover model-popover hidden">
+                  <div id="modelOptionsList" class="popover-list"></div>
+                  <div class="popover-divider"></div>
+                  <div class="thinking-submenu-wrap" id="thinkingSubmenuTrigger">
+                    <button type="button" class="popover-item thinking-trigger-btn" id="thinkingRowBtn">
+                      <div class="popover-item-main">
+                        <span class="popover-item-title">Thinking level</span>
+                        <span class="popover-item-sub" id="thinkingCurrentSub">High</span>
+                      </div>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                      </svg>
+                    </button>
+                    <div id="thinkingPopover" class="glass-popover thinking-popover hidden"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Send / Stop Button -->
+              <button id="sendStopBtn" class="send-btn" title="Send (Enter)" aria-label="Send">
+                <svg id="sendIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="19" x2="12" y2="5"></line>
+                  <polyline points="5 12 12 5 19 12"></polyline>
+                </svg>
+                <svg id="stopIcon" class="hidden" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-footnote">Agent can run commands and edit files in your selected folder.</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Hidden file input fallback -->
+  <input id="fileInputFallback" type="file" multiple class="hidden" />
+
+  <script src="app.js"></script>
+</body>
+</html>
