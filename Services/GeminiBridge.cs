@@ -972,7 +972,7 @@ public sealed class GeminiBridge
         }
     }
 
-    private async Task<bool> EnsurePromptModeAsync(bool taskMode)
+    public async Task<bool> EnsurePromptModeAsync(bool taskMode)
     {
         if (_webView is null) return false;
 

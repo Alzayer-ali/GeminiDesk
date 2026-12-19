@@ -317,6 +317,7 @@ public partial class MainWindow : Window
             core.PermissionRequested += CoreWebView2_PermissionRequested;
             core.ProcessFailed += CoreWebView2_ProcessFailed;
             core.ContextMenuRequested += CoreWebView2_ContextMenuRequested;
+            core.WebMessageReceived += GeminiWebView_WebMessageReceived;
 
             GeminiWebView.ZoomFactorChanged += GeminiWebView_ZoomFactorChanged;
             ApplySavedZoomFactor();

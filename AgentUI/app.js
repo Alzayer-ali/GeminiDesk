@@ -19,6 +19,7 @@
     isStreaming: false,
     isLoadingSession: false,
     sessions: [],
+    searchQuery: '',
     models: [],
     thoughtLevels: [],
     modes: [],
@@ -26,8 +27,8 @@
     currentThoughtLevel: '',
     currentMode: 'default',
     tierName: 'Pro',
-    attachments: [], // { id, fileName, mimeType, base64Data, sourcePath, previewUrl }
-    activeTurn: null, // { el, headerSpark, thinkingBox, thinkingText, toolsStack, toolCards: Map, markdownEl, markdownRaw, actionsEl, permissions: Map }
+    attachments: [],
+    activeTurn: null,
     replayUserEl: null
   };
 
@@ -37,9 +38,14 @@
 
   const appShell = document.getElementById('app');
   const mainCanvas = document.getElementById('mainCanvas');
+  const brandHomeBtn = document.getElementById('brandHomeBtn');
+  const searchToggleBtn = document.getElementById('searchToggleBtn');
+  const sidebarSearchWrap = document.getElementById('sidebarSearchWrap');
+  const sidebarSearchInput = document.getElementById('sidebarSearchInput');
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarExpandBtn = document.getElementById('sidebarExpandBtn');
   const newChatBtn = document.getElementById('newChatBtn');
+  const navBackToWebBtn = document.getElementById('navBackToWebBtn');
   const refreshSessionsBtn = document.getElementById('refreshSessionsBtn');
   const sessionsList = document.getElementById('sessionsList');
   const workspaceBtn = document.getElementById('workspaceBtn');
@@ -63,7 +69,6 @@
   const modePopover = document.getElementById('modePopover');
   const modelPickerBtn = document.getElementById('modelPickerBtn');
   const modelPickerLabel = document.getElementById('modelPickerLabel');
-  const thoughtMiniBadge = document.getElementById('thoughtMiniBadge');
   const modelPopover = document.getElementById('modelPopover');
   const modelOptionsList = document.getElementById('modelOptionsList');
   const thinkingRowBtn = document.getElementById('thinkingRowBtn');
@@ -72,9 +77,10 @@
   const sendStopBtn = document.getElementById('sendStopBtn');
   const sendIcon = document.getElementById('sendIcon');
   const stopIcon = document.getElementById('stopIcon');
+  const homeModeSwitcher = document.getElementById('homeModeSwitcher');
 
   // =========================================================================
-  // UTILITIES (RTL Detection, HTML Escaping, Markdown + LaTeX Math Renderer)
+  // UTILITIES
   // =========================================================================
 
   const RTL_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
@@ -105,18 +111,6 @@
     return String(n);
   }
 
-  function formatRelativeTime(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return '';
-    const diffSec = Math.max(0, (Date.now() - d.getTime()) / 1000);
-    if (diffSec < 60) return 'Just now';
-    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-    if (diffSec < 86400 * 7) return `${Math.floor(diffSec / 86400)}d ago`;
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  }
-
   function shortModelLabel(name, value) {
     if (!name) return value || 'Model';
     return name
@@ -138,10 +132,10 @@
     const trimmed = path.replace(/[\\/]+$/, '');
     const parts = trimmed.split(/[\\/]/);
     if (parts.length <= 2) return trimmed;
-    return `…\\${parts[parts.length - 2]}\\${parts[parts.length - 1]}`;
+    return `…\\${parts[parts.length - 1]}`;
   }
 
-  // --- LaTeX Math Pretty Renderer (offline, instant, RTL-safe) ---
+  // --- LaTeX Math Pretty Renderer ---
   const LATEX_SYMBOLS = {
     alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
     zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
@@ -188,22 +182,13 @@
 
     while (i < s.length) {
       const ch = s[i];
-
       if (ch === '\\') {
         const nextCh = s[i + 1];
         if (!nextCh) { i++; continue; }
-        if (nextCh === ',' || nextCh === ';' || nextCh === ':' || nextCh === ' ') {
-          out += '&thinsp;';
-          i += 2;
-          continue;
-        }
+        if (nextCh === ',' || nextCh === ';' || nextCh === ':' || nextCh === ' ') { out += '&thinsp;'; i += 2; continue; }
         if (nextCh === '!') { i += 2; continue; }
         if (nextCh === '\\') { out += '<br/>'; i += 2; continue; }
-        if (nextCh === '{' || nextCh === '}' || nextCh === '%' || nextCh === '$' || nextCh === '_') {
-          out += escapeHtml(nextCh);
-          i += 2;
-          continue;
-        }
+        if ('{}%$_'.includes(nextCh)) { out += escapeHtml(nextCh); i += 2; continue; }
 
         let j = i + 1;
         while (j < s.length && /[A-Za-z]/.test(s[j])) j++;
@@ -238,15 +223,10 @@
           out += `<span style="font-family:var(--font-ui);${style}">${escapeHtml(grp.content)}</span>`;
           continue;
         }
-        if (cmd === 'left' || cmd === 'right' || cmd === 'displaystyle') {
-          continue;
-        }
+        if (cmd === 'left' || cmd === 'right' || cmd === 'displaystyle') continue;
         if (cmd === 'quad') { out += '&emsp;'; continue; }
         if (cmd === 'qquad') { out += '&emsp;&emsp;'; continue; }
-        if (LATEX_SYMBOLS[cmd]) {
-          out += LATEX_SYMBOLS[cmd];
-          continue;
-        }
+        if (LATEX_SYMBOLS[cmd]) { out += LATEX_SYMBOLS[cmd]; continue; }
         out += escapeHtml(cmd);
         continue;
       }
@@ -259,15 +239,10 @@
         continue;
       }
 
-      if (ch === '{' || ch === '}') {
-        i++;
-        continue;
-      }
-
+      if (ch === '{' || ch === '}') { i++; continue; }
       out += escapeHtml(ch);
       i++;
     }
-
     return out;
   }
 
@@ -280,30 +255,19 @@
     };
 
     let s = String(raw || '');
-
-    // 1) Inline code first so math/markdown inside backticks stays raw
     s = s.replace(/`([^`\n]+)`/g, (_, code) => stash(`<code class="inline-code">${escapeHtml(code)}</code>`));
-
-    // 2) Inline LaTeX math: \( ... \) and $ ... $
     s = s.replace(/\\\((.+?)\\\)/g, (_, tex) => stash(`<span class="math-inline" dir="ltr">${renderLatexToHtml(tex)}</span>`));
     s = s.replace(/(^|[^\\$])\$(?!\s)([^\n$]+?)(?<!\s)\$(?!\$)/g, (_, pre, tex) =>
       `${pre}${stash(`<span class="math-inline" dir="ltr">${renderLatexToHtml(tex)}</span>`)}`);
 
-    // 3) Escape remaining HTML
     s = escapeHtml(s);
-
-    // 4) Links [label](url)
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) =>
       `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
-
-    // 5) Bold + Italic, Bold, Italic, Strikethrough
     s = s.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
     s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/__(.+?)__/g, '<strong>$1</strong>');
     s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
     s = s.replace(/~~(.+?)~~/g, '<del>$1</del>');
-
-    // 6) Restore placeholders
     s = s.replace(/\uE000(\d+)\uE001/g, (_, idx) => placeholders[Number(idx)] || '');
     return s;
   }
@@ -312,7 +276,6 @@
     if (!md) return '';
     const text = String(md).replace(/\r\n/g, '\n');
 
-    // Extract fenced code blocks and display math blocks cleanly before line parsing
     const blocks = [];
     const stashBlock = (html) => {
       const token = `\n@@BLOCK_${blocks.length}@@\n`;
@@ -323,17 +286,15 @@
     let work = text.replace(/```([a-zA-Z0-9_+#.-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
       const safeLang = escapeHtml(lang || 'code');
       const trimmed = code.replace(/\n$/, '');
-      const encoded = escapeHtml(trimmed);
       return stashBlock(
         `<div class="code-block-wrap" dir="ltr">` +
           `<div class="code-block-header"><span>${safeLang}</span>` +
           `<button type="button" class="code-copy-btn" data-copy-code="1">Copy</button></div>` +
-          `<pre><code>${encoded}</code></pre>` +
+          `<pre><code>${escapeHtml(trimmed)}</code></pre>` +
         `</div>`
       );
     });
 
-    // Handle unclosed streaming code block gracefully
     const openFenceIdx = work.indexOf('```');
     if (openFenceIdx !== -1) {
       const rest = work.slice(openFenceIdx + 3);
@@ -349,7 +310,6 @@
       );
     }
 
-    // Display math blocks $$...$$ and \[...\]
     work = work.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) =>
       stashBlock(`<div class="math-block" dir="ltr">${renderLatexToHtml(tex)}</div>`));
     work = work.replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) =>
@@ -360,29 +320,14 @@
     let i = 0;
 
     while (i < lines.length) {
-      const line = lines[i];
-      const trimmed = line.trim();
-
-      if (!trimmed) {
-        i++;
-        continue;
-      }
+      const trimmed = lines[i].trim();
+      if (!trimmed) { i++; continue; }
 
       const blockMatch = trimmed.match(/^@@BLOCK_(\d+)@@$/);
-      if (blockMatch) {
-        htmlParts.push(blocks[Number(blockMatch[1])] || '');
-        i++;
-        continue;
-      }
+      if (blockMatch) { htmlParts.push(blocks[Number(blockMatch[1])] || ''); i++; continue; }
 
-      // Horizontal rule
-      if (/^([-*_])\1{2,}$/.test(trimmed)) {
-        htmlParts.push('<hr/>');
-        i++;
-        continue;
-      }
+      if (/^([-*_])\1{2,}$/.test(trimmed)) { htmlParts.push('<hr/>'); i++; continue; }
 
-      // Headings
       const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
       if (hMatch) {
         const level = hMatch[1].length;
@@ -392,7 +337,6 @@
         continue;
       }
 
-      // Markdown table
       if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
         const parseRow = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
         const headers = parseRow(lines[i]);
@@ -408,9 +352,7 @@
         thtml += '</tr></thead><tbody>';
         for (const row of rows) {
           thtml += '<tr>';
-          for (let c = 0; c < headers.length; c++) {
-            thtml += `<td>${renderInlineMarkdown(row[c] || '')}</td>`;
-          }
+          for (let c = 0; c < headers.length; c++) thtml += `<td>${renderInlineMarkdown(row[c] || '')}</td>`;
           thtml += '</tr>';
         }
         thtml += '</tbody></table></div>';
@@ -418,20 +360,17 @@
         continue;
       }
 
-      // Blockquote
       if (trimmed.startsWith('>')) {
         const qLines = [];
         while (i < lines.length && lines[i].trim().startsWith('>')) {
           qLines.push(lines[i].trim().replace(/^>\s?/, ''));
           i++;
         }
-        const qText = qLines.join('\n');
-        const dir = isRtlText(qText) ? 'rtl' : 'ltr';
+        const dir = isRtlText(qLines.join('\n')) ? 'rtl' : 'ltr';
         htmlParts.push(`<blockquote dir="${dir}">${qLines.map(renderInlineMarkdown).join('<br/>')}</blockquote>`);
         continue;
       }
 
-      // Unordered list
       if (/^[-*+]\s+/.test(trimmed)) {
         const items = [];
         while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
@@ -443,7 +382,6 @@
         continue;
       }
 
-      // Ordered list
       if (/^\d+\.\s+/.test(trimmed)) {
         const items = [];
         while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
@@ -455,7 +393,6 @@
         continue;
       }
 
-      // Paragraph
       const pLines = [];
       while (
         i < lines.length &&
@@ -470,8 +407,7 @@
         pLines.push(lines[i]);
         i++;
       }
-      const pText = pLines.join('\n');
-      const dir = isRtlText(pText) ? 'rtl' : 'ltr';
+      const dir = isRtlText(pLines.join('\n')) ? 'rtl' : 'ltr';
       htmlParts.push(`<p dir="${dir}">${pLines.map(renderInlineMarkdown).join('<br/>')}</p>`);
     }
 
@@ -479,11 +415,60 @@
   }
 
   // =========================================================================
-  // UI RENDERING HELPERS
+  // FIXED PORTAL POPOVER POSITIONING (TRUE FROSTED GLASS BLUR!)
+  // =========================================================================
+
+  function positionPopoverNear(popoverEl, anchorEl, align = 'right-above') {
+    popoverEl.classList.remove('hidden');
+    const a = anchorEl.getBoundingClientRect();
+    const p = popoverEl.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 10;
+
+    let left = a.left;
+    let top = a.top - p.height - 10;
+
+    if (align === 'right-above') {
+      left = a.right - p.width;
+      top = a.top - p.height - 12;
+      if (top < margin) top = a.bottom + 10;
+    } else if (align === 'right-side') {
+      left = a.right + 10;
+      top = a.top - 4;
+      if (left + p.width > vw - margin) left = a.left - p.width - 10;
+    } else if (align === 'left-submenu') {
+      left = a.left - p.width - 8;
+      top = a.bottom - p.height + 7;
+      if (left < margin) left = a.right + 8;
+    }
+
+    left = Math.max(margin, Math.min(left, vw - p.width - margin));
+    top = Math.max(margin, Math.min(top, vh - p.height - margin));
+
+    popoverEl.style.left = `${Math.round(left)}px`;
+    popoverEl.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeAllPopovers() {
+    modelPopover.classList.add('hidden');
+    thinkingPopover.classList.add('hidden');
+    modePopover.classList.add('hidden');
+    modelPickerBtn.classList.remove('open');
+  }
+
+  // =========================================================================
+  // UI STATE HELPERS
   // =========================================================================
 
   function setEmptyState(isEmpty) {
     mainCanvas.classList.toggle('empty-state', isEmpty);
+    if (isEmpty) {
+      chatTitleText.classList.add('hidden');
+      contextUsagePill.classList.add('hidden');
+    } else if (chatTitleText.textContent.trim()) {
+      chatTitleText.classList.remove('hidden');
+    }
   }
 
   function scrollToBottom(force = false) {
@@ -504,9 +489,7 @@
       sendIcon.classList.remove('hidden');
       stopIcon.classList.add('hidden');
       const hasContent = promptInput.value.trim().length > 0 || state.attachments.length > 0;
-      if (hasContent) {
-        sendStopBtn.classList.add('ready');
-      }
+      if (hasContent) sendStopBtn.classList.add('ready');
       sendStopBtn.title = 'Send (Enter)';
     }
   }
@@ -519,36 +502,37 @@
       engineStatusText.title = errorMessage;
     } else if (isRunning) {
       engineStatusDot.classList.add('connected');
-      engineStatusText.textContent = statusText || 'Connected';
-      engineStatusText.title = 'AGY ACP engine is active';
+      engineStatusText.textContent = 'Connected';
+      engineStatusText.title = 'AGY ACP engine is running';
     } else if (statusText === 'Stopped') {
       engineStatusDot.classList.add('stopped');
-      engineStatusText.textContent = 'Stopped (RAM saved)';
-      engineStatusText.title = 'Click Send or New Chat to wake Agent';
+      engineStatusText.textContent = 'Stopped';
+      engineStatusText.title = 'Stopped to save RAM';
     } else {
       engineStatusText.textContent = statusText || 'Starting...';
     }
   }
 
   function renderSessionsList() {
-    if (!state.sessions || state.sessions.length === 0) {
-      sessionsList.innerHTML = '<div class="sessions-empty">No saved conversations yet</div>';
+    const q = state.searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? state.sessions.filter((s) => (s.title || '').toLowerCase().includes(q))
+      : state.sessions;
+
+    if (!filtered || filtered.length === 0) {
+      sessionsList.innerHTML = `<div class="sessions-empty">${q ? 'No matching chats' : 'No saved chats'}</div>`;
       return;
     }
 
     sessionsList.innerHTML = '';
-    for (const s of state.sessions) {
+    for (const s of filtered) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `session-item${s.sessionId === state.sessionId ? ' active' : ''}`;
       const title = s.title || 'Untitled session';
-      const titleDir = isRtlText(title) ? 'rtl' : 'ltr';
-      const rel = formatRelativeTime(s.updatedAt);
-      const folder = s.cwd ? shortWorkspaceName(s.cwd) : '';
-      btn.innerHTML =
-        `<span class="session-item-title" dir="${titleDir}">${escapeHtml(title)}</span>` +
-        `<span class="session-item-meta">${escapeHtml([rel, folder].filter(Boolean).join(' · '))}</span>`;
-      btn.title = `${title}\n${s.cwd || ''}`;
+      btn.dir = isRtlText(title) ? 'rtl' : 'ltr';
+      btn.textContent = title;
+      btn.title = s.cwd ? `${title}\n${s.cwd}` : title;
       btn.addEventListener('click', () => {
         if (s.sessionId === state.sessionId) return;
         loadExistingSession(s.sessionId, s.cwd || state.workspaceDir, title);
@@ -559,7 +543,6 @@
 
   function applyConfigOptions(configOptions) {
     if (!Array.isArray(configOptions)) return;
-
     for (const opt of configOptions) {
       if (opt.id === 'model') {
         state.models = Array.isArray(opt.options) ? opt.options : [];
@@ -572,12 +555,10 @@
         if (opt.currentValue) state.currentMode = opt.currentValue;
       }
     }
-
     renderConfigPickers();
   }
 
   function renderConfigPickers() {
-    // 1) Model label + list
     const activeModel = state.models.find((m) => m.value === state.currentModel) || state.models[0];
     modelPickerLabel.textContent = activeModel ? shortModelLabel(activeModel.name, activeModel.value) : 'Neon';
 
@@ -590,7 +571,7 @@
       btn.innerHTML =
         `<div class="popover-item-main">` +
           `<span class="popover-item-title">${escapeHtml(m.name || m.value)}</span>` +
-          `<span class="popover-item-sub">${escapeHtml(m.value)}</span>` +
+          `<span class="popover-item-sub">${escapeHtml(shortModelLabel(m.name, m.value))}</span>` +
         `</div>` +
         `<span class="popover-check">${isSelected ? '✓' : ''}</span>`;
       btn.addEventListener('click', () => {
@@ -600,11 +581,8 @@
       modelOptionsList.appendChild(btn);
     }
 
-    // 2) Thinking level
     const activeThought = state.thoughtLevels.find((t) => t.value === state.currentThoughtLevel);
     const thoughtName = activeThought ? activeThought.name : (state.currentThoughtLevel || 'High');
-    thoughtMiniBadge.textContent = thoughtName;
-    thoughtMiniBadge.classList.toggle('hidden', state.thoughtLevels.length === 0);
     thinkingCurrentSub.textContent = thoughtName;
 
     thinkingPopover.innerHTML = '';
@@ -624,16 +602,15 @@
       thinkingPopover.appendChild(btn);
     }
 
-    // 3) Permission mode
     const activeMode = state.modes.find((m) => m.value === state.currentMode);
     modePickerLabel.textContent = friendlyModeLabel(state.currentMode, activeMode?.name);
 
     modePopover.innerHTML = '';
     const modesToRender = state.modes.length > 0 ? state.modes : [
-      { value: 'default', name: 'Default', description: 'Ask before edits and commands' },
-      { value: 'accept-edits', name: 'Accept edits', description: 'Approve file edits automatically' },
-      { value: 'auto', name: 'Auto', description: 'Approve safe actions automatically' },
-      { value: 'plan', name: 'Plan', description: 'Plan carefully before executing' }
+      { value: 'default', name: 'Default', description: 'Ask before edits and commands, per your permission settings.' },
+      { value: 'accept-edits', name: 'Accept edits', description: 'Approve file edits in the workspace without asking.' },
+      { value: 'auto', name: 'Auto', description: 'Approve edits and safe commands; ask before irreversible actions.' },
+      { value: 'plan', name: 'Plan', description: 'Plan carefully before executing a task.' }
     ];
 
     for (const m of modesToRender) {
@@ -661,12 +638,6 @@
     else if (configId === 'mode') state.currentMode = value;
     renderConfigPickers();
     postToHost({ type: 'set_config', configId, value });
-  }
-
-  function closeAllPopovers() {
-    modelPopover.classList.add('hidden');
-    thinkingPopover.classList.add('hidden');
-    modePopover.classList.add('hidden');
   }
 
   // =========================================================================
@@ -778,12 +749,11 @@
       `<span class="turn-status-label">${streaming ? 'Working...' : 'Agent'}</span>`;
     row.appendChild(header);
 
-    // Collapsible Thinking Box (hidden until thought chunks arrive)
     const thinkingBox = document.createElement('div');
     thinkingBox.className = 'thinking-box hidden';
     thinkingBox.innerHTML =
       `<button type="button" class="thinking-toggle">` +
-        `<span class="thinking-toggle-left"><span>Thinking</span></span>` +
+        `<span>Thinking</span>` +
         `<svg class="thinking-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>` +
       `</button>` +
       `<div class="thinking-content"></div>`;
@@ -792,17 +762,14 @@
     });
     row.appendChild(thinkingBox);
 
-    // Tool Cards & Permission Cards Stack
     const toolsStack = document.createElement('div');
     toolsStack.className = 'tools-stack hidden';
     row.appendChild(toolsStack);
 
-    // Markdown Response Body
     const markdownEl = document.createElement('div');
     markdownEl.className = 'assistant-markdown';
     row.appendChild(markdownEl);
 
-    // Copy Action Row (shown when turn finishes)
     const actionsEl = document.createElement('div');
     actionsEl.className = 'assistant-actions hidden';
     const copyBtn = document.createElement('button');
@@ -847,9 +814,7 @@
   }
 
   function ensureActiveTurn() {
-    if (!state.activeTurn) {
-      createAssistantTurn(state.isStreaming);
-    }
+    if (!state.activeTurn) createAssistantTurn(state.isStreaming);
     return state.activeTurn;
   }
 
@@ -870,11 +835,7 @@
     if (val === undefined || val === null) return '';
     if (typeof val === 'string') return val;
     if (typeof val === 'object' && typeof val.output === 'string') return val.output;
-    try {
-      return JSON.stringify(val, null, 2);
-    } catch {
-      return String(val);
-    }
+    try { return JSON.stringify(val, null, 2); } catch { return String(val); }
   }
 
   function upsertToolCard(turn, update) {
@@ -896,10 +857,7 @@
         `</button>` +
         `<div class="tool-card-body"></div>`;
 
-      el.querySelector('.tool-card-header').addEventListener('click', () => {
-        el.classList.toggle('open');
-      });
-
+      el.querySelector('.tool-card-header').addEventListener('click', () => el.classList.toggle('open'));
       turn.toolsStack.appendChild(el);
       cardObj = {
         el,
@@ -938,12 +896,8 @@
     let bodyHtml = '';
     const inText = formatToolPayload(cardObj.rawInput);
     const outText = formatToolPayload(cardObj.rawOutput);
-    if (inText) {
-      bodyHtml += `<div class="tool-detail-label">Input</div><pre class="tool-detail-pre">${escapeHtml(inText.slice(0, 6000))}</pre>`;
-    }
-    if (outText) {
-      bodyHtml += `<div class="tool-detail-label">Output</div><pre class="tool-detail-pre">${escapeHtml(outText.slice(0, 8000))}</pre>`;
-    }
+    if (inText) bodyHtml += `<div class="tool-detail-label">Input</div><pre class="tool-detail-pre">${escapeHtml(inText.slice(0, 6000))}</pre>`;
+    if (outText) bodyHtml += `<div class="tool-detail-label">Output</div><pre class="tool-detail-pre">${escapeHtml(outText.slice(0, 8000))}</pre>`;
     cardObj.bodyEl.innerHTML = bodyHtml || '<div class="tool-detail-label">No details</div>';
 
     scrollToBottom();
@@ -983,12 +937,7 @@
       btn.className = cls;
       btn.textContent = opt.name || opt.optionId || 'Select';
       btn.addEventListener('click', () => {
-        postToHost({
-          type: 'permission_response',
-          requestKey,
-          optionId: opt.optionId,
-          cancelled: false
-        });
+        postToHost({ type: 'permission_response', requestKey, optionId: opt.optionId, cancelled: false });
         card.classList.add('resolved');
         actions.innerHTML = `<span class="permission-resolved-label">Selected: ${escapeHtml(opt.name || opt.optionId)}</span>`;
       });
@@ -1019,7 +968,6 @@
       }
       state.activeTurn = null;
     }
-
     scrollToBottom();
   }
 
@@ -1037,6 +985,7 @@
     const attachments = state.attachments.slice();
     if (!text && attachments.length === 0) return;
 
+    closeAllPopovers();
     promptInput.value = '';
     autoResizeTextarea();
     state.attachments = [];
@@ -1060,14 +1009,14 @@
   }
 
   function startNewChat() {
-    if (state.isStreaming) {
-      postToHost({ type: 'cancel_turn' });
-    }
+    closeAllPopovers();
+    if (state.isStreaming) postToHost({ type: 'cancel_turn' });
     state.isStreaming = false;
     state.activeTurn = null;
     state.replayUserEl = null;
     messagesContainer.innerHTML = '';
-    chatTitleText.textContent = 'Agent';
+    chatTitleText.textContent = '';
+    chatTitleText.classList.add('hidden');
     contextUsagePill.classList.add('hidden');
     setEmptyState(true);
     updateSendButton();
@@ -1076,16 +1025,16 @@
   }
 
   function loadExistingSession(sessionId, cwd, title) {
-    if (state.isStreaming) {
-      postToHost({ type: 'cancel_turn' });
-    }
+    closeAllPopovers();
+    if (state.isStreaming) postToHost({ type: 'cancel_turn' });
     state.isStreaming = false;
     state.isLoadingSession = true;
     state.activeTurn = null;
     state.replayUserEl = null;
     state.sessionId = sessionId;
     messagesContainer.innerHTML = '';
-    chatTitleText.textContent = title || 'Loading...';
+    chatTitleText.textContent = title || '';
+    chatTitleText.classList.toggle('hidden', !title);
     setEmptyState(false);
     renderSessionsList();
     updateSendButton();
@@ -1094,13 +1043,9 @@
 
   function autoResizeTextarea() {
     promptInput.style.height = 'auto';
-    promptInput.style.height = `${Math.min(promptInput.scrollHeight, 180)}px`;
+    promptInput.style.height = `${Math.min(promptInput.scrollHeight, 170)}px`;
     const val = promptInput.value;
-    if (!val) {
-      promptInput.dir = 'ltr';
-    } else {
-      promptInput.dir = isRtlText(val) ? 'rtl' : 'ltr';
-    }
+    promptInput.dir = !val ? 'ltr' : (isRtlText(val) ? 'rtl' : 'ltr');
   }
 
   // =========================================================================
@@ -1129,9 +1074,7 @@
       case 'session_ready': {
         state.isLoadingSession = false;
         state.replayUserEl = null;
-        if (state.activeTurn && !state.isStreaming) {
-          finishActiveTurn();
-        }
+        if (state.activeTurn && !state.isStreaming) finishActiveTurn();
         state.sessionId = msg.sessionId || state.sessionId;
         if (msg.workspaceDir) {
           state.workspaceDir = msg.workspaceDir;
@@ -1144,9 +1087,7 @@
         }
         applyConfigOptions(msg.configOptions);
         renderSessionsList();
-        if (messagesContainer.children.length === 0) {
-          setEmptyState(true);
-        }
+        if (messagesContainer.children.length === 0) setEmptyState(true);
         break;
       }
 
@@ -1154,7 +1095,6 @@
         const u = msg.update;
         if (!u || typeof u !== 'object') return;
         const kind = u.sessionUpdate;
-
         if (kind === 'available_commands_update') return;
 
         if (kind === 'config_option_update') {
@@ -1165,33 +1105,31 @@
         if (kind === 'session_info_update') {
           if (u.title) {
             chatTitleText.textContent = u.title;
-            const found = state.sessions.find((s) => s.sessionId === state.sessionId);
-            if (found) {
-              found.title = u.title;
-              renderSessionsList();
+            if (!mainCanvas.classList.contains('empty-state')) {
+              chatTitleText.classList.remove('hidden');
             }
+            const found = state.sessions.find((s) => s.sessionId === state.sessionId);
+            if (found) { found.title = u.title; renderSessionsList(); }
           }
           return;
         }
 
         if (kind === 'usage_update') {
-          if (typeof u.used === 'number' && typeof u.size === 'number' && u.size > 0) {
+          if (typeof u.used === 'number' && u.used > 0 && typeof u.size === 'number' && u.size > 0) {
             contextUsagePill.textContent = `${formatCompactNumber(u.used)} / ${formatCompactNumber(u.size)}`;
-            contextUsagePill.classList.remove('hidden');
+            if (!mainCanvas.classList.contains('empty-state')) {
+              contextUsagePill.classList.remove('hidden');
+            }
           }
           return;
         }
 
         if (kind === 'user_message_chunk') {
-          // Replayed user turn during session/load
-          if (state.activeTurn) {
-            finishActiveTurn();
-          }
+          if (state.activeTurn) finishActiveTurn();
           const chunk = u.content?.text || '';
           if (!chunk) return;
-          if (!state.replayUserEl) {
-            state.replayUserEl = appendUserMessage(chunk, []);
-          } else {
+          if (!state.replayUserEl) state.replayUserEl = appendUserMessage(chunk, []);
+          else {
             state.replayUserEl.textContent += chunk;
             state.replayUserEl.dir = isRtlText(state.replayUserEl.textContent) ? 'rtl' : 'ltr';
           }
@@ -1229,9 +1167,7 @@
           const turn = ensureActiveTurn();
           turn.markdownRaw += chunk;
           turn.markdownEl.innerHTML = renderMarkdown(turn.markdownRaw);
-          if (state.isStreaming) {
-            turn.statusLabel.textContent = 'Responding...';
-          }
+          if (state.isStreaming) turn.statusLabel.textContent = 'Responding...';
           scrollToBottom();
           return;
         }
@@ -1299,12 +1235,35 @@
   // =========================================================================
 
   if (hasWebViewHost) {
-    window.chrome.webview.addEventListener('message', (ev) => {
-      handleHostMessage(ev.data);
-    });
+    window.chrome.webview.addEventListener('message', (ev) => handleHostMessage(ev.data));
   }
 
-  sidebarToggleBtn.addEventListener('click', () => appShell.classList.toggle('sidebar-collapsed'));
+  brandHomeBtn.addEventListener('click', () => postToHost({ type: 'switch_to_web', mode: 'chat' }));
+  navBackToWebBtn.addEventListener('click', () => postToHost({ type: 'switch_to_web', mode: 'chat' }));
+
+  homeModeSwitcher.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-web-mode]');
+    if (!btn) return;
+    postToHost({ type: 'switch_to_web', mode: btn.getAttribute('data-web-mode') });
+  });
+
+  searchToggleBtn.addEventListener('click', () => {
+    const open = sidebarSearchWrap.classList.toggle('hidden');
+    if (!open) {
+      sidebarSearchInput.focus();
+    } else {
+      sidebarSearchInput.value = '';
+      state.searchQuery = '';
+      renderSessionsList();
+    }
+  });
+
+  sidebarSearchInput.addEventListener('input', () => {
+    state.searchQuery = sidebarSearchInput.value;
+    renderSessionsList();
+  });
+
+  sidebarToggleBtn.addEventListener('click', () => appShell.classList.add('sidebar-collapsed'));
   sidebarExpandBtn.addEventListener('click', () => appShell.classList.remove('sidebar-collapsed'));
   newChatBtn.addEventListener('click', startNewChat);
   refreshSessionsBtn.addEventListener('click', () => postToHost({ type: 'list_sessions' }));
@@ -1312,46 +1271,56 @@
   stopEngineBtn.addEventListener('click', () => postToHost({ type: 'stop_engine' }));
 
   attachBtn.addEventListener('click', () => {
-    if (hasWebViewHost) {
-      postToHost({ type: 'pick_files' });
-    } else {
-      fileInputFallback.click();
-    }
+    if (hasWebViewHost) postToHost({ type: 'pick_files' });
+    else fileInputFallback.click();
   });
 
   fileInputFallback.addEventListener('change', () => {
-    for (const f of fileInputFallback.files || []) {
-      addBrowserFile(f);
-    }
+    for (const f of fileInputFallback.files || []) addBrowserFile(f);
     fileInputFallback.value = '';
   });
 
   modePickerBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const willOpen = modePopover.classList.contains('hidden');
+    const wasHidden = modePopover.classList.contains('hidden');
     closeAllPopovers();
-    if (willOpen) modePopover.classList.remove('hidden');
+    if (wasHidden) {
+      positionPopoverNear(modePopover, modePickerBtn, 'right-side');
+    }
   });
 
   modelPickerBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    const willOpen = modelPopover.classList.contains('hidden');
+    const wasHidden = modelPopover.classList.contains('hidden');
     closeAllPopovers();
-    if (willOpen) modelPopover.classList.remove('hidden');
+    if (wasHidden) {
+      modelPickerBtn.classList.add('open');
+      positionPopoverNear(modelPopover, modelPickerBtn, 'right-above');
+    }
   });
 
   thinkingRowBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    thinkingPopover.classList.toggle('hidden');
+    const wasHidden = thinkingPopover.classList.contains('hidden');
+    if (wasHidden) {
+      positionPopoverNear(thinkingPopover, thinkingRowBtn, 'left-submenu');
+    } else {
+      thinkingPopover.classList.add('hidden');
+    }
   });
 
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.popover-anchor')) {
+    if (
+      !e.target.closest('.glass-popover') &&
+      !e.target.closest('#modelPickerBtn') &&
+      !e.target.closest('#modePickerBtn')
+    ) {
       closeAllPopovers();
     }
   });
 
-  // Code block copy delegation
+  window.addEventListener('resize', () => closeAllPopovers());
+
   messagesContainer.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-copy-code]');
     if (!btn) return;
@@ -1375,21 +1344,17 @@
     }
   });
 
-  // Paste images directly into composer
   promptInput.addEventListener('paste', (e) => {
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of items) {
       if (item.type && item.type.startsWith('image/')) {
         const file = item.getAsFile();
-        if (file) {
-          addBrowserFile(file);
-        }
+        if (file) addBrowserFile(file);
       }
     }
   });
 
-  // Drag & drop files onto composer
   composerShell.addEventListener('dragover', (e) => {
     e.preventDefault();
     composerShell.classList.add('drag-over');
@@ -1405,18 +1370,13 @@
     e.preventDefault();
     composerShell.classList.remove('drag-over');
     composerDropHint.classList.add('hidden');
-    for (const file of e.dataTransfer?.files || []) {
-      addBrowserFile(file);
-    }
+    for (const file of e.dataTransfer?.files || []) addBrowserFile(file);
   });
 
   sendStopBtn.addEventListener('click', sendCurrentPrompt);
 
-  // Global keyboard shortcuts (Escape popovers, Alt+Shift+Arrow RTL/LTR override)
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeAllPopovers();
-    }
+    if (e.key === 'Escape') closeAllPopovers();
     if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
       if (e.key === 'ArrowLeft') { e.preventDefault(); applyDirectionOverride('rtl'); }
       else if (e.key === 'ArrowRight') { e.preventDefault(); applyDirectionOverride('ltr'); }
@@ -1425,7 +1385,5 @@
   });
 
   updateSendButton();
-
-  // Notify C# host that the Agent UI is loaded and ready for bootstrap
   postToHost({ type: 'ui_ready' });
 })();

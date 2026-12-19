@@ -55,34 +55,48 @@ public partial class MainWindow
     }
 
     // =========================================================================
-    // HEADER MODE SWITCHING (Web <-> Agent)
+    // IN-APP MODE SWITCHING (Web <-> Agent)
     // =========================================================================
 
-    private async void WebMode_Click(object sender, RoutedEventArgs e)
+    private async void GeminiWebView_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        await SwitchContentViewAsync(ContentViewMode.Web);
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            string type = root.TryGetProperty("type", out var tEl) ? (tEl.GetString() ?? string.Empty) : string.Empty;
+
+            if (type == "switch_to_agent")
+            {
+                await SwitchContentViewAsync(ContentViewMode.Agent);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"GeminiWebView_WebMessageReceived warning: {ex.Message}");
+        }
     }
 
-    private async void AgentMode_Click(object sender, RoutedEventArgs e)
-    {
-        await SwitchContentViewAsync(ContentViewMode.Agent);
-    }
-
-    private async Task SwitchContentViewAsync(ContentViewMode target, string? sessionIdToLoad = null)
+    private async Task SwitchContentViewAsync(ContentViewMode target, string? sessionIdToLoad = null, string? webSubMode = null)
     {
         _contentView = target;
 
         bool isAgent = target == ContentViewMode.Agent;
-        FullWebModeRadio.IsChecked = !isAgent;
-        FullAgentModeRadio.IsChecked = isAgent;
-        MiniWebModeRadio.IsChecked = !isAgent;
-        MiniAgentModeRadio.IsChecked = isAgent;
-
         if (!isAgent)
         {
             AgentWebView.Visibility = Visibility.Collapsed;
             GeminiWebView.Visibility = Visibility.Visible;
-            ShowStatusToast("Web mode");
+
+            if (string.Equals(webSubMode, "task", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = _geminiBridge.EnsurePromptModeAsync(true);
+            }
+            else if (string.Equals(webSubMode, "chat", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = _geminiBridge.EnsurePromptModeAsync(false);
+            }
+
+            ShowStatusToast("Gemini");
             return;
         }
 
@@ -364,6 +378,15 @@ public partial class MainWindow
                     _pillAgentSessionId = null;
                     ShowStatusToast("Agent engine stopped (RAM freed)");
                     break;
+
+                case "switch_to_web":
+                {
+                    string? mode = root.TryGetProperty("mode", out var mEl) && mEl.ValueKind == JsonValueKind.String
+                        ? mEl.GetString()
+                        : null;
+                    await SwitchContentViewAsync(ContentViewMode.Web, webSubMode: mode);
+                    break;
+                }
             }
         }
         catch (Exception ex)

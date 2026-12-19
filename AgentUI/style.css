@@ -1,7 +1,7 @@
 /* ==========================================================================
-   GeminiDesk Agent UI — 100% matched to GeminiDesk custom.css
+   GeminiDesk Agent UI — 100% Pixel-Matched to Gemini Web (custom.css)
    Pure OLED #000000, #0F1014 Sidebar, Segoe UI Arabic + Consolas code,
-   #35cdcd selection, and true frosted translucent glassmorphism.
+   #35cdcd selection, rich cobalt home aura, and TRUE frosted glass overlays.
    ========================================================================== */
 
 :root {
@@ -10,18 +10,17 @@
   --bg-user-bubble: #1C1D20;
   --border-user-bubble: #282A2E;
   --glass-composer-bg: rgba(15, 16, 20, 0.34);
-  --glass-composer-border: rgba(255, 255, 255, 0.06);
-  --glass-composer-border-focus: rgba(255, 255, 255, 0.11);
-  --glass-menu-bg: rgba(20, 20, 24, 0.78);
-  --glass-menu-border: rgba(255, 255, 255, 0.11);
-  --glass-card-bg: rgba(15, 16, 20, 0.62);
-  --glass-card-border: rgba(255, 255, 255, 0.08);
+  --glass-composer-border: rgba(255, 255, 255, 0.07);
+  --glass-composer-border-focus: rgba(255, 255, 255, 0.12);
+  --glass-menu-bg: rgba(20, 20, 24, 0.56);
+  --glass-menu-border: rgba(255, 255, 255, 0.13);
+  --glass-card-bg: rgba(15, 16, 20, 0.52);
+  --glass-card-border: rgba(255, 255, 255, 0.09);
   --text-primary: #E8EAED;
   --text-secondary: #9AA0A6;
   --text-muted: #72777E;
   --accent: #A8C7FA;
-  --accent-bg: rgba(168, 199, 250, 0.14);
-  --accent-border: rgba(168, 199, 250, 0.32);
+  --accent-border: rgba(168, 199, 250, 0.34);
   --selection-bg: #35cdcd;
   --success: #7EE0B5;
   --danger: #F28B82;
@@ -57,7 +56,7 @@ html, body {
   display: none !important;
 }
 
-/* Scrollbars */
+/* Subtle Dark Glass Scrollbars (matched to custom.css) */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -86,18 +85,18 @@ html, body {
 }
 
 /* ==========================================================================
-   Sidebar (#0F1014 seamless, matching GeminiDesk header & sidebar)
+   Sidebar (#0F1014 — identical to Gemini Web sidebar)
    ========================================================================== */
 
 .sidebar {
-  width: 264px;
-  min-width: 264px;
+  width: 274px;
+  min-width: 274px;
   height: 100%;
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
-  padding: 10px 10px 12px 10px;
-  transition: width 180ms ease, min-width 180ms ease, padding 180ms ease, opacity 160ms ease;
+  padding: 8px 0 10px 0;
+  transition: width 180ms ease, min-width 180ms ease, opacity 160ms ease;
   overflow: hidden;
   z-index: 20;
 }
@@ -105,8 +104,6 @@ html, body {
 .app-shell.sidebar-collapsed .sidebar {
   width: 0;
   min-width: 0;
-  padding-left: 0;
-  padding-right: 0;
   opacity: 0;
   pointer-events: none;
 }
@@ -118,16 +115,50 @@ html, body {
   display: inline-flex !important;
 }
 
-.sidebar-top {
+.sidebar-brand-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 2px 12px 2px;
+  justify-content: space-between;
+  padding: 4px 12px 12px 16px;
+}
+
+.brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  padding: 4px 6px 4px 0;
+  border-radius: 10px;
+  cursor: pointer;
+  color: #E8EAED;
+  font-family: var(--font-ui);
+}
+
+.brand-btn:hover .brand-title {
+  color: #FFFFFF;
+}
+
+.brand-spark {
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: #E8EAED;
+}
+
+.brand-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: none;
   background: transparent;
@@ -145,37 +176,108 @@ html, body {
   color: #FFFFFF;
 }
 
-.new-chat-pill {
-  flex: 1;
-  height: 38px;
+.sidebar-search-wrap {
+  padding: 0 12px 8px 12px;
+}
+
+.sidebar-search-input {
+  width: 100%;
+  height: 34px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
   color: #E8EAED;
   font-family: var(--font-ui);
-  font-size: 13.5px;
+  font-size: 13px;
+  padding: 0 13px;
+  outline: none;
+}
+
+.sidebar-search-input:focus {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.sidebar-newchat-wrap {
+  padding: 0 12px 8px 12px;
+}
+
+.new-chat-pill {
+  width: 100%;
+  height: 40px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.085);
+  color: #F1F3F4;
+  font-family: var(--font-ui);
+  font-size: 14px;
   font-weight: 500;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 16px;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease;
 }
 
 .new-chat-pill:hover {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 0 10px 8px 10px;
+  gap: 1px;
+}
+
+.sidebar-nav-item {
+  width: 100%;
+  height: 38px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #E3E3E3;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 450;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.sidebar-nav-item:hover {
+  background: rgba(255, 255, 255, 0.075);
+  color: #FFFFFF;
+}
+
+.sidebar-nav-item svg {
+  flex-shrink: 0;
+  opacity: 0.88;
+}
+
+.sidebar-nav-item strong {
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.nav-ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .sidebar-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 10px 6px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  padding: 12px 14px 6px 22px;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--text-secondary);
 }
 
@@ -206,12 +308,12 @@ html, body {
   flex-direction: column;
 }
 
-/* Smooth #0F1014 scroll fades (matching user's exact #0F1014 preference, never harsh black) */
+/* Smooth #0F1014 scroll fades (matching custom.css) */
 .sidebar-fade {
   position: absolute;
   left: 0;
-  right: 6px;
-  height: 22px;
+  right: 8px;
+  height: 20px;
   pointer-events: none;
   z-index: 3;
 }
@@ -227,16 +329,17 @@ html, body {
 .sessions-list {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 2px 16px 2px;
+  padding: 4px 10px 18px 10px;
 }
 
 .sessions-empty {
-  padding: 18px 12px;
+  padding: 16px 12px;
   font-size: 12.5px;
   color: var(--text-muted);
   text-align: center;
 }
 
+/* Clean single-line session items matching Gemini Web's "All" list */
 .session-item {
   width: 100%;
   border: none;
@@ -245,105 +348,66 @@ html, body {
   font-family: var(--font-ui);
   font-size: 13.5px;
   text-align: start;
-  padding: 8px 12px;
-  border-radius: 12px;
+  padding: 8px 14px;
+  border-radius: 999px;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-bottom: 2px;
+  display: block;
+  margin-bottom: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background-color 120ms ease, color 120ms ease;
 }
 
 .session-item:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.07);
   color: #FFFFFF;
 }
 
 .session-item.active {
-  background: rgba(168, 199, 250, 0.13);
+  background: rgba(255, 255, 255, 0.11);
   color: #FFFFFF;
+  font-weight: 500;
 }
 
-.session-item-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 450;
-}
-
-.session-item-meta {
-  font-size: 11px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+/* Bottom Footer matching Ali Alzayer / Pro / Settings */
 .sidebar-footer {
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.workspace-btn {
-  width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.035);
-  color: #C4C7C5;
-  font-family: var(--font-ui);
-  font-size: 12px;
-  padding: 7px 10px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.workspace-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.12);
-  color: #FFFFFF;
-}
-
-.workspace-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: ltr;
-  text-align: left;
-}
-
-.engine-footer-row {
+  padding: 10px 12px 2px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 4px 0 6px;
+  gap: 8px;
 }
 
-.engine-status {
+.footer-profile {
   display: flex;
   align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--text-secondary);
+  gap: 11px;
+  min-width: 0;
+}
+
+.footer-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #000000;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .status-dot {
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--warning);
-  flex-shrink: 0;
 }
 
 .status-dot.connected {
   background: var(--success);
-  box-shadow: 0 0 8px rgba(126, 224, 181, 0.45);
+  box-shadow: 0 0 9px rgba(126, 224, 181, 0.55);
 }
 
 .status-dot.error {
@@ -354,24 +418,31 @@ html, body {
   background: #6E737B;
 }
 
-.engine-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.footer-meta {
+  min-width: 0;
+  line-height: 1.3;
 }
 
-.tier-badge {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--accent);
-  background: rgba(168, 199, 250, 0.12);
-  border: 1px solid rgba(168, 199, 250, 0.22);
-  padding: 1px 7px;
-  border-radius: 999px;
+.footer-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #F1F3F4;
+}
+
+.footer-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.footer-power-btn {
+  color: #9AA0A6;
 }
 
 /* ==========================================================================
-   Main OLED Canvas & Empty Greeting State
+   Main OLED Canvas & Rich Cobalt Home Glow (100% matched to Gemini Web)
    ========================================================================== */
 
 .main-canvas {
@@ -385,13 +456,20 @@ html, body {
   overflow: hidden;
 }
 
+/* Deep luminous cobalt-navy radial aura identical to Gemini's "Where should we start?" screen */
 .home-ambient-glow {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
   transition: opacity 280ms ease;
-  background: radial-gradient(ellipse 68% 54% at 50% 62%, rgba(16, 34, 72, 0.52) 0%, rgba(7, 14, 34, 0.26) 44%, rgba(0, 0, 0, 0) 78%);
+  background: radial-gradient(
+    ellipse 64% 58% at 50% 54%,
+    rgba(22, 46, 122, 0.68) 0%,
+    rgba(13, 28, 80, 0.48) 36%,
+    rgba(6, 14, 42, 0.24) 64%,
+    rgba(0, 0, 0, 0) 100%
+  );
 }
 
 .main-canvas.empty-state .home-ambient-glow {
@@ -401,8 +479,8 @@ html, body {
 .canvas-topbar {
   position: relative;
   z-index: 10;
-  height: 46px;
-  min-height: 46px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 18px 0 12px;
   display: flex;
   align-items: center;
@@ -436,7 +514,7 @@ html, body {
   border-radius: 999px;
 }
 
-/* Empty state centers greeting + composer vertically like Gemini home */
+/* Empty state vertically centers heading + composer + [Chat|Task|Agent] just like Gemini Web */
 .greeting-view {
   position: relative;
   z-index: 5;
@@ -444,9 +522,9 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 24px 26px 24px;
+  padding: 0 24px 32px 24px;
   text-align: center;
-  flex: 1;
+  flex: 0.92;
 }
 
 .main-canvas.empty-state .greeting-view {
@@ -458,24 +536,24 @@ html, body {
 }
 
 .main-canvas.empty-state .composer-dock {
+  position: relative;
   flex: 1.15;
   justify-content: flex-start;
   background: transparent;
   padding-top: 0;
+  pointer-events: auto;
+}
+
+.main-canvas:not(.empty-state) .home-mode-pill {
+  display: none;
 }
 
 .greeting-title {
   margin: 0;
-  font-size: 36px;
+  font-size: 38px;
   font-weight: 400;
   letter-spacing: -0.015em;
   color: #F1F3F4;
-}
-
-.greeting-subtitle {
-  margin: 10px 0 0 0;
-  font-size: 13.5px;
-  color: var(--text-secondary);
 }
 
 /* ==========================================================================
@@ -488,7 +566,7 @@ html, body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 24px 168px 24px;
+  padding: 12px 24px 156px 24px;
   scroll-behavior: smooth;
 }
 
@@ -500,7 +578,6 @@ html, body {
   gap: 22px;
 }
 
-/* User Message Bubble */
 .msg-row-user {
   display: flex;
   flex-direction: column;
@@ -570,8 +647,8 @@ html, body {
 
 /* Collapsible Thinking Block */
 .thinking-box {
-  background: rgba(15, 16, 20, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(15, 16, 20, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -595,12 +672,6 @@ html, body {
 .thinking-toggle:hover {
   background: rgba(255, 255, 255, 0.04);
   color: #E8EAED;
-}
-
-.thinking-toggle-left {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 
 .thinking-chevron {
@@ -637,8 +708,8 @@ html, body {
 
 .tool-card {
   background: var(--glass-card-bg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid var(--glass-card-border);
   border-radius: 14px;
   overflow: hidden;
@@ -646,7 +717,7 @@ html, body {
 }
 
 .tool-card:hover {
-  border-color: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .tool-card-header {
@@ -767,9 +838,9 @@ html, body {
 
 /* Interactive Permission Card */
 .permission-card {
-  background: rgba(20, 26, 40, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(20, 26, 40, 0.62);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid var(--accent-border);
   border-radius: 16px;
   padding: 13px 15px;
@@ -831,7 +902,7 @@ html, body {
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.06);
   color: #E8EAED;
-  transition: background-color 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease;
 }
 
 .perm-btn:hover {
@@ -966,10 +1037,6 @@ html, body {
   padding: 3px 8px;
   border-radius: 7px;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .code-copy-btn:hover {
@@ -1013,7 +1080,6 @@ html, body {
   color: #FFFFFF;
 }
 
-/* Math Rendering (RTL-safe isolated LTR) */
 .math-block {
   margin: 12px 0;
   padding: 12px 16px;
@@ -1075,7 +1141,6 @@ html, body {
   align-items: center;
   gap: 5px;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .turn-action-btn:hover {
@@ -1093,7 +1158,7 @@ html, body {
 }
 
 /* ==========================================================================
-   Frosted Glass Composer Dock (pixel-matched to GeminiDesk custom.css)
+   Sleek Single-Row Frosted Glass Composer (100% matched to Gemini Web!)
    ========================================================================== */
 
 .composer-dock {
@@ -1105,7 +1170,7 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 28px 24px 12px 24px;
+  padding: 28px 24px 20px 24px;
   background: linear-gradient(
     to top,
     #000000 0%,
@@ -1116,33 +1181,27 @@ html, body {
   pointer-events: none;
 }
 
-.main-canvas.empty-state .composer-dock {
-  position: relative;
-  pointer-events: auto;
-}
-
 .composer-shell {
   width: 100%;
-  max-width: 780px;
+  max-width: 724px;
   pointer-events: auto;
   background: var(--glass-composer-bg);
   backdrop-filter: blur(24px) saturate(160%);
   -webkit-backdrop-filter: blur(24px) saturate(160%);
   border: 1px solid var(--glass-composer-border);
   border-radius: 34px;
-  padding: 14px 16px 12px 18px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  padding: 10px 14px 10px 14px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.04);
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .composer-shell:focus-within {
   border-color: var(--glass-composer-border-focus);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 .composer-shell.drag-over {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(168, 199, 250, 0.2);
 }
 
 .drop-hint {
@@ -1160,7 +1219,7 @@ html, body {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
-  margin-bottom: 10px;
+  padding: 2px 6px 10px 6px;
 }
 
 .attach-chip {
@@ -1202,57 +1261,26 @@ html, body {
   color: #FFFFFF;
 }
 
-.composer-input-wrap {
-  width: 100%;
-  padding: 2px 4px 8px 4px;
-}
-
-.prompt-input {
-  width: 100%;
-  border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-family: var(--font-ui);
-  font-size: 15.5px;
-  line-height: 1.55;
-  max-height: 180px;
-  overflow-y: auto;
-  display: block;
-}
-
-.prompt-input::placeholder {
-  color: #9AA0A6;
-  direction: ltr;
-  text-align: left;
-}
-
-.composer-toolbar {
+/* Exact Gemini single-line horizontal composer bar */
+.composer-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-}
-
-.toolbar-left,
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  min-height: 42px;
 }
 
 .composer-circle-btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: none;
   background: transparent;
-  color: #D2D5DA;
+  color: #E3E3E3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background-color 140ms ease, color 140ms ease;
 }
 
@@ -1261,48 +1289,77 @@ html, body {
   color: #FFFFFF;
 }
 
-.composer-pill-btn {
-  height: 34px;
+.prompt-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 6px 4px;
+  max-height: 170px;
+  overflow-y: auto;
+  display: block;
+}
+
+.prompt-input::placeholder {
+  color: #C4C7C5;
+  direction: ltr;
+  text-align: left;
+}
+
+.composer-right-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Clean model trigger matching "Helium v" in Image 3 (no extra blue pill!) */
+.model-picker-btn {
+  height: 36px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.045);
-  color: #E3E5E8;
+  border: none;
+  background: transparent;
+  color: #E8EAED;
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 140ms ease;
 }
 
-.composer-pill-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.thought-mini-badge {
-  font-size: 11px;
-  color: var(--accent);
-  background: rgba(168, 199, 250, 0.12);
-  padding: 1px 6px;
-  border-radius: 999px;
+.model-picker-btn:hover,
+.model-picker-btn.open {
+  background: rgba(255, 255, 255, 0.09);
 }
 
 .send-btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   border: none;
-  background: rgba(255, 255, 255, 0.09);
-  color: #8E9196;
+  background: transparent;
+  color: #C4C7C5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.send-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
 }
 
 .send-btn.ready {
@@ -1315,52 +1372,88 @@ html, body {
 }
 
 .send-btn.streaming {
-  background: #3B3E44;
+  background: rgba(255, 255, 255, 0.16);
   color: #FFFFFF;
 }
 
-.send-btn.streaming:hover {
-  background: #4B4F57;
+/* ==========================================================================
+   Home Frosted Glass [ Chat | Task | Agent ] Switcher (EXACT custom.css tokens!)
+   ========================================================================== */
+
+.home-mode-pill {
+  margin-top: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
-.composer-footnote {
-  margin-top: 8px;
-  font-size: 11.5px;
-  color: #6B7078;
-  text-align: center;
-  pointer-events: auto;
+.home-mode-seg {
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 7px 16px;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.home-mode-seg:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+}
+
+.home-mode-seg.active {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
 /* ==========================================================================
-   Frosted Glass Popover Menus (Model Switcher, Thinking Level, Mode)
+   TRUE Frosted Glass Overlay Portals (mounted directly in <body>!)
+   EXACT custom.css glass-menu tokens so Chromium genuinely blurs everything behind!
    ========================================================================== */
 
-.popover-anchor {
-  position: relative;
+.overlay-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
 }
 
 .glass-popover {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  z-index: 60;
-  min-width: 248px;
+  position: fixed;
+  pointer-events: auto;
+  min-width: 256px;
   background: var(--glass-menu-bg);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
   border: 1px solid var(--glass-menu-border);
   border-radius: 18px;
   padding: 7px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .mode-popover {
-  left: 0;
-  min-width: 265px;
+  width: 274px;
 }
 
 .model-popover {
-  right: 0;
-  min-width: 268px;
+  width: 272px;
+}
+
+.thinking-popover {
+  width: 174px;
 }
 
 .popover-list {
@@ -1378,8 +1471,8 @@ html, body {
   color: #E8EAED;
   font-family: var(--font-ui);
   text-align: left;
-  padding: 8px 11px;
-  border-radius: 11px;
+  padding: 9px 12px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1389,17 +1482,17 @@ html, body {
 }
 
 .popover-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .popover-item.selected {
-  background: rgba(168, 199, 250, 0.13);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .popover-item-main {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -1410,30 +1503,22 @@ html, body {
 }
 
 .popover-item-sub {
-  font-size: 11.5px;
-  color: var(--text-secondary);
+  font-size: 12px;
+  color: #B4B8C0;
+  line-height: 1.35;
 }
 
 .popover-check {
   color: var(--accent);
   font-size: 14px;
+  font-weight: 600;
   flex-shrink: 0;
 }
 
 .popover-divider {
   height: 1px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   margin: 6px 6px;
-}
-
-.thinking-submenu-wrap {
-  position: relative;
-}
-
-.thinking-popover {
-  right: calc(100% + 8px);
-  bottom: -7px;
-  min-width: 165px;
 }
 
 @media (max-width: 680px) {
@@ -1443,9 +1528,5 @@ html, body {
     top: 0;
     bottom: 0;
     box-shadow: 12px 0 36px rgba(0, 0, 0, 0.7);
-  }
-  .thinking-popover {
-    right: 0;
-    bottom: calc(100% + 6px);
   }
 }
