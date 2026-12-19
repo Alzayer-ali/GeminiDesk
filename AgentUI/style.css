@@ -9,9 +9,9 @@
   --bg-sidebar: #0F1014;
   --bg-user-bubble: #1C1D20;
   --border-user-bubble: #282A2E;
-  --glass-composer-bg: rgba(15, 16, 20, 0.34);
-  --glass-composer-border: rgba(255, 255, 255, 0.07);
-  --glass-composer-border-focus: rgba(255, 255, 255, 0.12);
+  --glass-composer-bg: rgba(20, 20, 22, 0.78);
+  --glass-composer-border: rgba(255, 255, 255, 0.08);
+  --glass-composer-border-focus: rgba(255, 255, 255, 0.14);
   --glass-menu-bg: rgba(20, 20, 24, 0.56);
   --glass-menu-border: rgba(255, 255, 255, 0.13);
   --glass-card-bg: rgba(15, 16, 20, 0.52);
@@ -1192,8 +1192,8 @@ html, body {
   max-width: 724px;
   pointer-events: auto;
   background: var(--glass-composer-bg);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid var(--glass-composer-border);
   border-radius: 34px;
   padding: 10px 14px 10px 14px;
