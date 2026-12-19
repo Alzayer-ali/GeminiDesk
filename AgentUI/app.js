@@ -20,6 +20,12 @@
     isLoadingSession: false,
     sessions: [],
     searchQuery: '',
+    commands: [],
+    slashOpen: false,
+    slashMatches: [],
+    slashActiveIndex: 0,
+    slashTokenStart: -1,
+    slashTokenEnd: -1,
     models: [],
     thoughtLevels: [],
     modes: [],
@@ -74,6 +80,9 @@
   const thinkingRowBtn = document.getElementById('thinkingRowBtn');
   const thinkingCurrentSub = document.getElementById('thinkingCurrentSub');
   const thinkingPopover = document.getElementById('thinkingPopover');
+  const slashPopover = document.getElementById('slashPopover');
+  const slashList = document.getElementById('slashList');
+  const slashCountBadge = document.getElementById('slashCountBadge');
   const sendStopBtn = document.getElementById('sendStopBtn');
   const sendIcon = document.getElementById('sendIcon');
   const stopIcon = document.getElementById('stopIcon');
@@ -453,7 +462,140 @@
     modelPopover.classList.add('hidden');
     thinkingPopover.classList.add('hidden');
     modePopover.classList.add('hidden');
+    closeSlashPopover();
     modelPickerBtn.classList.remove('open');
+  }
+
+  // =========================================================================
+  // SLASH COMMANDS & SKILLS AUTOCOMPLETE (/)
+  // =========================================================================
+
+  function closeSlashPopover() {
+    state.slashOpen = false;
+    state.slashMatches = [];
+    state.slashActiveIndex = 0;
+    state.slashTokenStart = -1;
+    state.slashTokenEnd = -1;
+    slashPopover.classList.add('hidden');
+  }
+
+  function updateSlashAutocomplete() {
+    if (!state.commands || state.commands.length === 0) {
+      closeSlashPopover();
+      return;
+    }
+
+    const val = promptInput.value;
+    const caret = promptInput.selectionStart ?? val.length;
+    const beforeCaret = val.slice(0, caret);
+
+    // Match a slash token at the start of input or immediately after whitespace
+    const match = beforeCaret.match(/(^|\s)\/([a-zA-Z0-9_-]*)$/);
+    if (!match) {
+      closeSlashPopover();
+      return;
+    }
+
+    const query = (match[2] || '').toLowerCase();
+    const tokenStart = caret - match[2].length - 1; // index of '/'
+    const tokenEnd = caret;
+
+    const prefixMatches = [];
+    const nameMatches = [];
+    const descMatches = [];
+
+    for (const cmd of state.commands) {
+      const name = String(cmd.name || '');
+      const nameLower = name.toLowerCase();
+      const descLower = String(cmd.description || '').toLowerCase();
+      if (!query || nameLower.startsWith(query)) {
+        prefixMatches.push(cmd);
+      } else if (nameLower.includes(query)) {
+        nameMatches.push(cmd);
+      } else if (descLower.includes(query)) {
+        descMatches.push(cmd);
+      }
+    }
+
+    const combined = [...prefixMatches, ...nameMatches, ...descMatches];
+    if (combined.length === 0) {
+      closeSlashPopover();
+      return;
+    }
+
+    state.slashMatches = combined;
+    state.slashTokenStart = tokenStart;
+    state.slashTokenEnd = tokenEnd;
+    state.slashActiveIndex = Math.min(state.slashActiveIndex, combined.length - 1);
+    if (state.slashActiveIndex < 0) state.slashActiveIndex = 0;
+    state.slashOpen = true;
+
+    renderSlashPopover();
+  }
+
+  function renderSlashPopover() {
+    slashCountBadge.textContent = `${state.slashMatches.length}`;
+    slashList.innerHTML = '';
+
+    state.slashMatches.forEach((cmd, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `slash-item${idx === state.slashActiveIndex ? ' active' : ''}`;
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === state.slashActiveIndex ? 'true' : 'false');
+      btn.innerHTML =
+        `<span class="slash-item-name"><span class="slash-prefix">/</span>${escapeHtml(cmd.name)}</span>` +
+        (cmd.description ? `<span class="slash-item-desc">${escapeHtml(cmd.description)}</span>` : '');
+
+      btn.addEventListener('mouseenter', () => {
+        state.slashActiveIndex = idx;
+        refreshSlashHighlight();
+      });
+      btn.addEventListener('mousedown', (e) => {
+        // Prevent textarea blur before insertion
+        e.preventDefault();
+        applySlashSelection(cmd);
+      });
+      slashList.appendChild(btn);
+    });
+
+    // Anchor cleanly above the composer pill (left-aligned with the composer)
+    slashPopover.classList.remove('hidden');
+    const cRect = composerShell.getBoundingClientRect();
+    const pRect = slashPopover.getBoundingClientRect();
+    const margin = 10;
+    let left = cRect.left + 8;
+    let top = cRect.top - pRect.height - 10;
+    if (top < margin) top = cRect.bottom + 10;
+    left = Math.max(margin, Math.min(left, window.innerWidth - pRect.width - margin));
+    top = Math.max(margin, Math.min(top, window.innerHeight - pRect.height - margin));
+    slashPopover.style.left = `${Math.round(left)}px`;
+    slashPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function refreshSlashHighlight() {
+    const items = slashList.querySelectorAll('.slash-item');
+    items.forEach((el, idx) => {
+      const active = idx === state.slashActiveIndex;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (active) el.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function applySlashSelection(cmd) {
+    if (!cmd || state.slashTokenStart < 0) return;
+    const val = promptInput.value;
+    const before = val.slice(0, state.slashTokenStart);
+    const after = val.slice(state.slashTokenEnd);
+    const inserted = `/${cmd.name} `;
+    promptInput.value = before + inserted + after.replace(/^\s+/, '');
+    const newCaret = before.length + inserted.length;
+    promptInput.focus();
+    promptInput.setSelectionRange(newCaret, newCaret);
+    closeSlashPopover();
+    autoResizeTextarea();
+    updateSendButton();
   }
 
   // =========================================================================
@@ -1094,7 +1236,14 @@
         const u = msg.update;
         if (!u || typeof u !== 'object') return;
         const kind = u.sessionUpdate;
-        if (kind === 'available_commands_update') return;
+        if (kind === 'available_commands_update') {
+          if (Array.isArray(u.availableCommands)) {
+            state.commands = u.availableCommands
+              .filter((c) => c && c.name)
+              .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+          }
+          return;
+        }
 
         if (kind === 'config_option_update') {
           applyConfigOptions(u.configOptions);
@@ -1306,7 +1455,8 @@
     if (
       !e.target.closest('.glass-popover') &&
       !e.target.closest('#modelPickerBtn') &&
-      !e.target.closest('#modePickerBtn')
+      !e.target.closest('#modePickerBtn') &&
+      !e.target.closest('#promptInput')
     ) {
       closeAllPopovers();
     }
@@ -1328,9 +1478,39 @@
   promptInput.addEventListener('input', () => {
     autoResizeTextarea();
     updateSendButton();
+    updateSlashAutocomplete();
+  });
+
+  promptInput.addEventListener('click', () => {
+    if (state.slashOpen) updateSlashAutocomplete();
   });
 
   promptInput.addEventListener('keydown', (e) => {
+    if (state.slashOpen && state.slashMatches.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        state.slashActiveIndex = (state.slashActiveIndex + 1) % state.slashMatches.length;
+        refreshSlashHighlight();
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        state.slashActiveIndex = (state.slashActiveIndex - 1 + state.slashMatches.length) % state.slashMatches.length;
+        refreshSlashHighlight();
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.isComposing)) {
+        e.preventDefault();
+        applySlashSelection(state.slashMatches[state.slashActiveIndex]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSlashPopover();
+        return;
+      }
+    }
+
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       sendCurrentPrompt();
