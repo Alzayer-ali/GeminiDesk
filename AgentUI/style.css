@@ -462,7 +462,7 @@ html, body {
   overflow: hidden;
 }
 
-/* Deep luminous cobalt-navy radial aura identical to Gemini's "Where should we start?" screen */
+/* Deep luminous crimson-red radial aura for Agent mode (matching Gemini's glow geometry) */
 .home-ambient-glow {
   position: absolute;
   inset: 0;
@@ -471,9 +471,9 @@ html, body {
   transition: opacity 280ms ease;
   background: radial-gradient(
     ellipse 64% 58% at 50% 54%,
-    rgba(22, 46, 122, 0.68) 0%,
-    rgba(13, 28, 80, 0.48) 36%,
-    rgba(6, 14, 42, 0.24) 64%,
+    rgba(136, 22, 34, 0.68) 0%,
+    rgba(88, 14, 24, 0.48) 36%,
+    rgba(42, 7, 13, 0.24) 64%,
     rgba(0, 0, 0, 0) 100%
   );
 }
@@ -844,10 +844,10 @@ html, body {
 
 /* Interactive Permission Card */
 .permission-card {
-  background: rgba(20, 26, 40, 0.62);
+  background: rgba(34, 18, 22, 0.62);
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid var(--accent-border);
+  border: 1px solid rgba(242, 139, 130, 0.34);
   border-radius: 16px;
   padding: 13px 15px;
   display: flex;
