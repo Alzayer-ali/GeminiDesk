@@ -77,7 +77,6 @@
   const sendStopBtn = document.getElementById('sendStopBtn');
   const sendIcon = document.getElementById('sendIcon');
   const stopIcon = document.getElementById('stopIcon');
-  const homeModeSwitcher = document.getElementById('homeModeSwitcher');
 
   // =========================================================================
   // UTILITIES
@@ -1240,12 +1239,6 @@
 
   brandHomeBtn.addEventListener('click', () => postToHost({ type: 'switch_to_web', mode: 'chat' }));
   navBackToWebBtn.addEventListener('click', () => postToHost({ type: 'switch_to_web', mode: 'chat' }));
-
-  homeModeSwitcher.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-web-mode]');
-    if (!btn) return;
-    postToHost({ type: 'switch_to_web', mode: btn.getAttribute('data-web-mode') });
-  });
 
   searchToggleBtn.addEventListener('click', () => {
     const open = sidebarSearchWrap.classList.toggle('hidden');

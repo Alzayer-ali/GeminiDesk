@@ -500,24 +500,15 @@ zero-state-suggestion-card:hover,
     background: rgba(255, 255, 255, 0.24);
 }
 
-/* --- 4i) Seamless In-App "Agent" Mode Triggers (Chat | Task | Agent pill + Sidebar item) --- */
-[data-geminidesk-agent-btn="pill"] {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    appearance: none !important;
-    outline: none !important;
-    white-space: nowrap !important;
-    min-width: 56px !important;
-}
-
+/* --- 4i) Seamless Sidebar "Agent" Mode Switcher (matches Library / Images rows) --- */
 [data-geminidesk-agent-btn="sidebar"] {
     display: flex !important;
     align-items: center !important;
     gap: 14px !important;
-    width: calc(100% - 16px) !important;
-    margin: 4px 8px 2px 8px !important;
-    padding: 9px 14px !important;
+    width: 100% !important;
+    height: 38px !important;
+    margin: 6px 0 2px 0 !important;
+    padding: 0 14px !important;
     border: none !important;
     border-radius: 999px !important;
     background: transparent !important;
@@ -527,6 +518,7 @@ zero-state-suggestion-card:hover,
     font-weight: 500 !important;
     cursor: pointer !important;
     text-align: left !important;
+    box-sizing: border-box !important;
     transition: background-color 140ms ease, color 140ms ease !important;
 }
 

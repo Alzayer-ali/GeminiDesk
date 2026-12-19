@@ -250,13 +250,11 @@ public sealed class CssManager : IDisposable
                             }
                         }
 
-                        // 2) Tag the Chat | Task segmented pill container & segments semantically,
-                        //    and inject a native-matched "Agent" segment right beside Task.
+                        // 2) Tag the Chat | Task segmented pill container & segments semantically
                         const buttons = document.querySelectorAll('button, [role="tab"], [role="radio"], [role="button"]');
                         let chatBtn = null;
                         let taskBtn = null;
                         for (const btn of buttons) {
-                            if (btn.getAttribute('data-geminidesk-agent-btn')) continue;
                             const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
                             if (txt === 'chat' && btn.offsetParent !== null) {
                                 chatBtn = btn;
@@ -270,43 +268,13 @@ public sealed class CssManager : IDisposable
                             for (let depth = 0; depth < 4 && container; depth++) {
                                 if (container.contains(taskBtn)) {
                                     const containerText = (container.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                                    if (containerText.length <= 36) {
+                                    if (containerText.length <= 24) {
                                         if (container.getAttribute('data-geminidesk-pill') !== 'container') {
                                             container.setAttribute('data-geminidesk-pill', 'container');
                                         }
                                         for (const seg of [chatBtn, taskBtn]) {
                                             if (seg.getAttribute('data-geminidesk-pill') !== 'segment') {
                                                 seg.setAttribute('data-geminidesk-pill', 'segment');
-                                            }
-                                        }
-                                        // Inject seamless "Agent" button into Chat | Task pill
-                                        if (!container.querySelector('[data-geminidesk-agent-btn="pill"]')) {
-                                            const agentBtn = document.createElement('button');
-                                            agentBtn.type = 'button';
-                                            agentBtn.textContent = 'Agent';
-                                            agentBtn.setAttribute('data-geminidesk-pill', 'segment');
-                                            agentBtn.setAttribute('data-geminidesk-agent-btn', 'pill');
-                                            agentBtn.title = 'Switch to Local PC Agent (Ctrl+Shift+A)';
-                                            const refStyle = window.getComputedStyle(taskBtn);
-                                            agentBtn.style.fontFamily = refStyle.fontFamily;
-                                            agentBtn.style.fontSize = refStyle.fontSize;
-                                            agentBtn.style.fontWeight = refStyle.fontWeight;
-                                            agentBtn.style.padding = refStyle.padding;
-                                            agentBtn.style.height = refStyle.height;
-                                            agentBtn.style.lineHeight = refStyle.lineHeight;
-                                            agentBtn.style.cursor = 'pointer';
-                                            agentBtn.addEventListener('click', (ev) => {
-                                                ev.preventDefault();
-                                                ev.stopPropagation();
-                                                if (window.chrome && window.chrome.webview) {
-                                                    window.chrome.webview.postMessage({ type: 'switch_to_agent' });
-                                                }
-                                            });
-                                            const taskHost = taskBtn.parentElement === container ? taskBtn : taskBtn.closest('[data-geminidesk-pill="container"] > *');
-                                            if (taskHost && taskHost.parentElement === container) {
-                                                taskHost.insertAdjacentElement('afterend', agentBtn);
-                                            } else {
-                                                container.appendChild(agentBtn);
                                             }
                                         }
                                     }
@@ -316,16 +284,32 @@ public sealed class CssManager : IDisposable
                             }
                         }
 
-                        // 2b) Inject a clean native-styled "Agent" nav item inside Gemini's sidebar right under "New chat"
-                        //     so the user can switch to Agent even from inside an active conversation.
-                        const sidenav = document.querySelector('side-navigation-content, bard-sidenav');
-                        if (sidenav && !sidenav.querySelector('[data-geminidesk-agent-btn="sidebar"]')) {
-                            const newChatHost = sidenav.querySelector('[data-test-id="new-chat-button"], a[href="/app"]');
-                            if (newChatHost && newChatHost.parentElement) {
+                        // 2b) Inject a native-styled "Agent" nav item inside Gemini's left sidebar right under "New chat"
+                        if (!document.querySelector('[data-geminidesk-agent-btn="sidebar"]')) {
+                            const sidenav = document.querySelector('side-navigation-content, bard-sidenav, mat-sidenav, nav, aside');
+                            let newChatEl = sidenav
+                                ? sidenav.querySelector('[data-test-id="new-chat-button"], a[href="/app"]')
+                                : null;
+
+                            if (!newChatEl) {
+                                const navCandidates = document.querySelectorAll('a, button, [role="button"]');
+                                for (const el of navCandidates) {
+                                    const rect = el.getBoundingClientRect();
+                                    if (rect.width <= 0 || rect.height <= 0 || rect.left > 280 || rect.top > 220) continue;
+                                    const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                                    if (txt === 'new chat' || txt === 'محادثة جديدة') {
+                                        newChatEl = el;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (newChatEl && newChatEl.parentElement) {
+                                const insertTarget = newChatEl.closest('side-nav-action-button') || newChatEl;
                                 const sideBtn = document.createElement('button');
                                 sideBtn.type = 'button';
                                 sideBtn.setAttribute('data-geminidesk-agent-btn', 'sidebar');
-                                sideBtn.title = 'Open Local PC Agent (Ctrl+Shift+A)';
+                                sideBtn.title = 'Switch to Agent mode (Ctrl+Shift+A)';
                                 sideBtn.innerHTML =
                                     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
                                     '<polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>' +
@@ -337,7 +321,6 @@ public sealed class CssManager : IDisposable
                                         window.chrome.webview.postMessage({ type: 'switch_to_agent' });
                                     }
                                 });
-                                const insertTarget = newChatHost.closest('side-nav-action-button') || newChatHost;
                                 insertTarget.insertAdjacentElement('afterend', sideBtn);
                             }
                         }

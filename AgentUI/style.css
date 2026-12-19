@@ -254,6 +254,12 @@ html, body {
   color: #FFFFFF;
 }
 
+.sidebar-nav-item.active {
+  background: rgba(168, 199, 250, 0.13);
+  color: #A8C7FA;
+  font-weight: 500;
+}
+
 .sidebar-nav-item svg {
   flex-shrink: 0;
   opacity: 0.88;
