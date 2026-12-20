@@ -4,20 +4,44 @@
    #35cdcd selection, rich cobalt home aura, and TRUE frosted glass overlays.
    ========================================================================== */
 
+/* Exact same font stack as live Gemini Web + custom.css:
+   Google Sans Flex variable font for Latin, Segoe UI fallback for Arabic & other scripts */
+@font-face {
+  font-family: 'Google Sans';
+  src: local('Segoe UI');
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: 'Google Sans Flex';
+  src: local('Segoe UI');
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: 'Google Sans Flex';
+  font-style: oblique 0deg 10deg;
+  font-weight: 280 540;
+  font-stretch: 92% 100%;
+  font-display: swap;
+  src: url('assets/GoogleSansFlex-Latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   --bg-oled: #000000;
   --bg-sidebar: #0F1014;
   --bg-user-bubble: #1C1D20;
   --border-user-bubble: #282A2E;
-  --glass-composer-bg: rgba(20, 20, 22, 0.78);
-  --glass-composer-border: rgba(255, 255, 255, 0.08);
-  --glass-composer-border-focus: rgba(255, 255, 255, 0.14);
+  --glass-composer-bg: rgba(15, 16, 20, 0.34);
+  --glass-composer-border: rgba(255, 255, 255, 0.06);
+  --glass-composer-border-focus: rgba(255, 255, 255, 0.10);
   --glass-menu-bg: rgba(20, 20, 24, 0.56);
   --glass-menu-border: rgba(255, 255, 255, 0.13);
   --glass-card-bg: rgba(15, 16, 20, 0.52);
   --glass-card-border: rgba(255, 255, 255, 0.09);
-  --text-primary: #E8EAED;
-  --text-secondary: #9AA0A6;
+  --text-primary: #E6E6E6;
+  --text-secondary: rgba(255, 255, 255, 0.55);
   --text-muted: #72777E;
   --accent: #A8C7FA;
   --accent-border: rgba(168, 199, 250, 0.34);
@@ -25,7 +49,7 @@
   --success: #7EE0B5;
   --danger: #F28B82;
   --warning: #FDD663;
-  --font-ui: 'Segoe UI', 'Segoe UI Variable Text', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Google Sans Flex', 'Google Sans', 'Segoe UI', sans-serif;
   --font-code: 'Consolas', 'Cascadia Code', monospace;
 }
 
@@ -85,17 +109,19 @@ html, body {
 }
 
 /* ==========================================================================
-   Sidebar (#0F1014 — identical to Gemini Web sidebar)
+   Sidebar (#0F1014 — 100% pixel-identical to Gemini Web bard-sidenav: 288px + 1px border)
    ========================================================================== */
 
 .sidebar {
-  width: 274px;
-  min-width: 274px;
+  box-sizing: content-box;
+  width: 288px;
+  min-width: 288px;
   height: 100%;
   background: var(--bg-sidebar);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
-  padding: 8px 0 10px 0;
+  padding: 0;
   transition: width 180ms ease, min-width 180ms ease, opacity 160ms ease;
   overflow: hidden;
   z-index: 20;
@@ -104,6 +130,7 @@ html, body {
 .app-shell.sidebar-collapsed .sidebar {
   width: 0;
   min-width: 0;
+  border-right-width: 0;
   opacity: 0;
   pointer-events: none;
 }
@@ -115,23 +142,28 @@ html, body {
   display: inline-flex !important;
 }
 
+/* Exact 60px top brand zone: Sparkle at (14,16) 24x24, "Gemini" at (46,16) 17px, icons at (208,8) 36x36 */
 .sidebar-brand-row {
+  height: 60px;
+  min-height: 60px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 4px 12px 12px 16px;
+  padding: 8px 8px 0 14px;
+  flex-shrink: 0;
 }
 
 .brand-btn {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   border: none;
   background: transparent;
-  padding: 4px 6px 4px 0;
-  border-radius: 10px;
+  margin-top: 4px;
+  padding: 4px 0;
+  border-radius: 8px;
   cursor: pointer;
-  color: #E8EAED;
+  color: #E6E6E6;
   font-family: var(--font-ui);
 }
 
@@ -140,29 +172,35 @@ html, body {
 }
 
 .brand-spark {
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
+  display: block;
 }
 
 .brand-title {
-  font-size: 19px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: #E8EAED;
+  font-family: var(--font-ui);
+  font-size: 17px;
+  font-weight: 470;
+  line-height: 24px;
+  letter-spacing: normal;
+  color: #E6E6E6;
 }
 
 .brand-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
 }
 
 .icon-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  padding: 6px;
+  border-radius: 9999px;
   border: none;
   background: transparent;
-  color: #C4C7C5;
+  color: rgba(255, 255, 255, 0.55);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -172,21 +210,21 @@ html, body {
 }
 
 .icon-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.065);
   color: #FFFFFF;
 }
 
 .sidebar-search-wrap {
-  padding: 0 12px 8px 12px;
+  padding: 0 8px 8px 8px;
 }
 
 .sidebar-search-input {
   width: 100%;
   height: 34px;
-  border-radius: 999px;
+  border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.05);
-  color: #E8EAED;
+  color: #E6E6E6;
   font-family: var(--font-ui);
   font-size: 13px;
   padding: 0 13px;
@@ -197,72 +235,178 @@ html, body {
   border-color: rgba(255, 255, 255, 0.2);
 }
 
+/* ==========================================================================
+   Frosted Glass "Gemini | Agent" Sidebar Switcher (100% matched to custom.css)
+   Starts at exact (x=8, y=60, w=272, h=38), 10px above New chat (y=108)
+   ========================================================================== */
+
+.gd-mode-switch-wrap {
+  width: 272px;
+  margin: 0 8px 10px 8px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.gd-mode-switch-pill {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  width: 100%;
+  height: 38px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.055);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.gd-mode-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 0;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22);
+  transform: translateX(0%);
+  transition: transform 145ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.gd-mode-switch-pill[data-active="agent"] .gd-mode-switch-thumb {
+  transform: translateX(100%);
+}
+
+.gd-mode-switch-pill.gd-no-anim .gd-mode-switch-thumb {
+  transition: none !important;
+}
+
+.gd-mode-switch-btn {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.68);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+  letter-spacing: normal;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: color 180ms ease;
+}
+
+.gd-mode-switch-btn:hover {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.gd-mode-switch-btn[aria-selected="true"] {
+  color: #FFFFFF;
+}
+
+.gd-mode-switch-btn svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Exact Gemini New Chat row: x=8, y=108, w=272, h=32, icon at x=16 (20x20), text at x=48 (13px, weight 540) */
 .sidebar-newchat-wrap {
-  padding: 0 12px 8px 12px;
+  padding: 0 8px;
+  flex-shrink: 0;
 }
 
 .new-chat-pill {
   width: 100%;
-  height: 40px;
-  border-radius: 999px;
+  height: 32px;
+  border-radius: 9999px;
   border: none;
-  background: rgba(255, 255, 255, 0.085);
-  color: #F1F3F4;
+  background: transparent;
+  color: #E6E6E6;
   font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 540;
+  line-height: 17px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 16px;
+  padding: 0 8px;
   cursor: pointer;
   transition: background-color 140ms ease;
 }
 
-.new-chat-pill:hover {
-  background: rgba(255, 255, 255, 0.13);
+.new-chat-pill.is-active {
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
+.new-chat-pill:hover {
+  background: rgba(255, 255, 255, 0.065);
+}
+
+.new-chat-pill.is-active:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.new-chat-pill svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Exact Gemini nav rows: x=8, w=272, h=32, icon at x=16 (20x20), text at x=48 (13px, weight 400) */
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  padding: 0 10px 8px 10px;
-  gap: 1px;
+  padding: 0 8px;
+  gap: 0;
+  flex-shrink: 0;
 }
 
 .sidebar-nav-item {
   width: 100%;
-  height: 38px;
+  height: 32px;
   border: none;
-  border-radius: 999px;
+  border-radius: 9999px;
   background: transparent;
-  color: #E3E3E3;
+  color: #E6E6E6;
   font-family: var(--font-ui);
-  font-size: 14px;
-  font-weight: 450;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 17px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 8px;
   cursor: pointer;
   text-align: left;
   transition: background-color 130ms ease, color 130ms ease;
 }
 
 .sidebar-nav-item:hover {
-  background: rgba(255, 255, 255, 0.075);
+  background: rgba(255, 255, 255, 0.065);
   color: #FFFFFF;
-}
-
-.sidebar-nav-item.active {
-  background: rgba(168, 199, 250, 0.13);
-  color: #A8C7FA;
-  font-weight: 500;
 }
 
 .sidebar-nav-item svg {
   flex-shrink: 0;
-  opacity: 0.88;
+  display: block;
 }
 
 .sidebar-nav-item strong {
@@ -277,23 +421,30 @@ html, body {
   min-width: 0;
 }
 
+/* Exact Gemini section header: height 32px, text at x=16, 13px rgba(255,255,255,0.55) */
 .sidebar-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 14px 6px 22px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
+  height: 32px;
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 0 8px 0 16px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 17px;
+  color: rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
 }
 
 .micro-icon-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
   border: none;
   background: transparent;
-  color: var(--text-secondary);
+  color: rgba(255, 255, 255, 0.55);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -302,7 +453,7 @@ html, body {
 }
 
 .micro-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.08);
   color: #FFFFFF;
 }
 
@@ -319,7 +470,7 @@ html, body {
   position: absolute;
   left: 0;
   right: 8px;
-  height: 20px;
+  height: 18px;
   pointer-events: none;
   z-index: 3;
 }
@@ -335,30 +486,33 @@ html, body {
 .sessions-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 10px 18px 10px;
+  padding: 0 8px 12px 8px;
 }
 
 .sessions-empty {
-  padding: 16px 12px;
-  font-size: 12.5px;
-  color: var(--text-muted);
+  padding: 14px 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.45);
   text-align: center;
 }
 
-/* Clean single-line session items matching Gemini Web's "All" list */
+/* Exact Gemini conversation rows: x=8, w=272, h=32, 13px #E6E6E6 */
 .session-item {
   width: 100%;
+  height: 32px;
   border: none;
   background: transparent;
-  color: #D2D5DA;
+  color: #E6E6E6;
   font-family: var(--font-ui);
-  font-size: 13.5px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 32px;
   text-align: start;
-  padding: 8px 14px;
-  border-radius: 999px;
+  padding: 0 8px;
+  border-radius: 9999px;
   cursor: pointer;
   display: block;
-  margin-bottom: 1px;
+  margin: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -366,36 +520,42 @@ html, body {
 }
 
 .session-item:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.065);
   color: #FFFFFF;
 }
 
 .session-item.active {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   color: #FFFFFF;
   font-weight: 500;
 }
 
-/* Bottom Footer matching Ali Alzayer / Pro / Settings */
+/* Exact Gemini bottom footer: h=48px, bottom=viewport-8px, avatar 28x28 at x=14, text at x=50, right btn 36x36 at x=244 */
 .sidebar-footer {
-  padding: 10px 12px 2px 16px;
+  height: 48px;
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .footer-profile {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
+  padding-left: 6px;
   min-width: 0;
 }
 
 .footer-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
   background: #000000;
   border: 1px solid rgba(255, 255, 255, 0.08);
   display: inline-flex;
@@ -405,15 +565,15 @@ html, body {
 }
 
 .status-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--warning);
 }
 
 .status-dot.connected {
   background: var(--success);
-  box-shadow: 0 0 9px rgba(126, 224, 181, 0.55);
+  box-shadow: 0 0 8px rgba(126, 224, 181, 0.55);
 }
 
 .status-dot.error {
@@ -426,29 +586,35 @@ html, body {
 
 .footer-meta {
   min-width: 0;
-  line-height: 1.3;
+  display: flex;
+  flex-direction: column;
 }
 
 .footer-name {
-  font-size: 14px;
-  font-weight: 500;
-  color: #F1F3F4;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 20px;
+  color: #E6E6E6;
 }
 
 .footer-sub {
-  font-size: 12px;
-  color: var(--text-secondary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 17px;
+  color: rgba(255, 255, 255, 0.55);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .footer-power-btn {
-  color: #9AA0A6;
+  color: #E6E6E6;
 }
 
 /* ==========================================================================
-   Main OLED Canvas & Rich Cobalt Home Glow (100% matched to Gemini Web)
+   Main OLED Canvas & Smooth Entrance Fade
    ========================================================================== */
 
 .main-canvas {
@@ -462,7 +628,7 @@ html, body {
   overflow: hidden;
 }
 
-/* Deep luminous crimson-red radial aura for Agent mode (matching Gemini's glow geometry) */
+/* Deep luminous crimson-red radial aura for Agent mode (matched to Gemini's glow geometry) */
 .home-ambient-glow {
   position: absolute;
   inset: 0;
@@ -470,7 +636,7 @@ html, body {
   opacity: 0;
   transition: opacity 280ms ease;
   background: radial-gradient(
-    ellipse 64% 58% at 50% 54%,
+    ellipse 64% 58% at 50% 50%,
     rgba(136, 22, 34, 0.68) 0%,
     rgba(88, 14, 24, 0.48) 36%,
     rgba(42, 7, 13, 0.24) 64%,
@@ -485,12 +651,25 @@ html, body {
 .canvas-topbar {
   position: relative;
   z-index: 10;
-  height: 44px;
-  min-height: 44px;
+  height: 56px;
+  min-height: 56px;
   padding: 0 18px 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* On empty home state, float the invisible topbar so greeting + composer center at exact 50% of viewport */
+.main-canvas.empty-state .canvas-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.main-canvas.empty-state .canvas-topbar button {
+  pointer-events: auto;
 }
 
 .canvas-topbar-left {
@@ -520,7 +699,7 @@ html, body {
   border-radius: 999px;
 }
 
-/* Empty state vertically centers heading + composer + [Chat|Task|Agent] just like Gemini Web */
+/* Exact Gemini zero-state geometry: composer centered at 50% height, heading 40px above it */
 .greeting-view {
   position: relative;
   z-index: 5;
@@ -528,13 +707,25 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 24px 32px 24px;
+  padding: 0 20px;
   text-align: center;
-  flex: 0.92;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.empty-bottom-spacer {
+  display: none;
+  flex: 1 1 0;
+  min-height: 0;
+  pointer-events: none;
 }
 
 .main-canvas.empty-state .greeting-view {
   display: flex;
+}
+
+.main-canvas.empty-state .empty-bottom-spacer {
+  display: block;
 }
 
 .main-canvas.empty-state .messages-scroll {
@@ -543,23 +734,21 @@ html, body {
 
 .main-canvas.empty-state .composer-dock {
   position: relative;
-  flex: 1.15;
-  justify-content: flex-start;
+  flex: 0 0 auto;
+  justify-content: center;
   background: transparent;
-  padding-top: 0;
+  padding: 0 24px;
   pointer-events: auto;
 }
 
-.main-canvas:not(.empty-state) .home-mode-pill {
-  display: none;
-}
-
 .greeting-title {
-  margin: 0;
-  font-size: 38px;
-  font-weight: 400;
-  letter-spacing: -0.015em;
-  color: #F1F3F4;
+  margin: 0 0 40px 0;
+  font-family: var(--font-ui);
+  font-size: 36px;
+  font-weight: 320;
+  line-height: 44px;
+  letter-spacing: normal;
+  color: #E3E3E3;
 }
 
 /* ==========================================================================
@@ -1189,21 +1378,25 @@ html, body {
 
 .composer-shell {
   width: 100%;
-  max-width: 724px;
+  max-width: 660px;
+  min-height: 66px;
   pointer-events: auto;
   background: var(--glass-composer-bg);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
   border: 1px solid var(--glass-composer-border);
   border-radius: 34px;
-  padding: 10px 14px 10px 14px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  padding: 12px 16px 12px 16px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.03);
   transition: border-color 180ms ease, box-shadow 180ms ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .composer-shell:focus-within {
   border-color: var(--glass-composer-border-focus);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 .composer-shell.drag-over {
@@ -1267,21 +1460,22 @@ html, body {
   color: #FFFFFF;
 }
 
-/* Exact Gemini single-line horizontal composer bar */
+/* Exact Gemini single-line horizontal composer bar (660x66, + at +17px, input at +57px 17px, model 40px, btn 32x32) */
 .composer-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: 40px;
 }
 
 .composer-circle-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 9999px;
   border: none;
   background: transparent;
-  color: #E3E3E3;
+  color: #E6E6E6;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1302,18 +1496,19 @@ html, body {
   outline: none;
   resize: none;
   background: transparent;
-  color: var(--text-primary);
+  color: #E3E3E3;
   font-family: var(--font-ui);
-  font-size: 16px;
-  line-height: 1.45;
-  padding: 6px 4px;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 24px;
+  padding: 0;
   max-height: 170px;
   overflow-y: auto;
   display: block;
 }
 
 .prompt-input::placeholder {
-  color: #C4C7C5;
+  color: #BDC1C6;
   direction: ltr;
   text-align: left;
 }
@@ -1325,36 +1520,39 @@ html, body {
   flex-shrink: 0;
 }
 
-/* Clean model trigger matching "Helium v" in Image 3 (no extra blue pill!) */
+/* Exact Gemini model picker trigger: 40px height, 14px weight 500, #C4C7C5 */
 .model-picker-btn {
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 999px;
+  height: 40px;
+  padding: 0 12px 0 16px;
+  margin-right: 2px;
+  border-radius: 9999px;
   border: none;
   background: transparent;
-  color: #E8EAED;
+  color: #C4C7C5;
   font-family: var(--font-ui);
   font-size: 14px;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .model-picker-btn:hover,
 .model-picker-btn.open {
   background: rgba(255, 255, 255, 0.09);
+  color: #FFFFFF;
 }
 
 .send-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  border-radius: 9999px;
   border: none;
   background: transparent;
-  color: #C4C7C5;
+  color: #E6E6E6;
   display: inline-flex;
   align-items: center;
   justify-content: center;

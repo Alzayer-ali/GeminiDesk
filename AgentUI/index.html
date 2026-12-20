@@ -8,34 +8,24 @@
 </head>
 <body class="dark-theme">
   <div id="app" class="app-shell">
-    <!-- Left Sidebar (#0F1014 — 100% matched to Gemini Web sidebar) -->
+    <!-- Left Sidebar (#0F1014 — 100% pixel-matched to Gemini Web sidebar) -->
     <aside id="sidebar" class="sidebar">
       <!-- Top Brand Row: 4-color Gemini Spark + Gemini | Search + Sidebar Collapse -->
       <div class="sidebar-brand-row">
         <button id="brandHomeBtn" class="brand-btn" title="Switch to Gemini Web (Ctrl+Shift+A)">
-          <svg class="brand-spark" width="22" height="22" viewBox="0 0 28 28" aria-hidden="true">
-            <defs>
-              <linearGradient id="gemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#4285F4" />
-                <stop offset="45%" stop-color="#34A853" />
-                <stop offset="72%" stop-color="#FBBC05" />
-                <stop offset="100%" stop-color="#EA4335" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#gemGrad)" d="M14 2C14 8.8 19.2 14 26 14C19.2 14 14 19.2 14 26C14 19.2 8.8 14 2 14C8.8 14 14 8.8 14 2Z" />
-          </svg>
+          <img class="brand-spark" src="assets/gemini_sparkle.svg" width="24" height="24" alt="" aria-hidden="true" />
           <span class="brand-title">Gemini</span>
         </button>
 
         <div class="brand-actions">
-          <button id="searchToggleBtn" class="icon-btn" title="Search conversations" aria-label="Search conversations">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="7.5"></circle>
-              <line x1="20.5" y1="20.5" x2="16.35" y2="16.35"></line>
+          <button id="searchToggleBtn" class="icon-btn" title="Search chats" aria-label="Search chats">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"></circle>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
             </svg>
           </button>
-          <button id="sidebarToggleBtn" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <button id="sidebarToggleBtn" class="icon-btn" title="Close sidebar" aria-label="Close sidebar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="18" height="16" rx="3"></rect>
               <line x1="9" y1="4" x2="9" y2="20"></line>
             </svg>
@@ -48,43 +38,48 @@
         <input id="sidebarSearchInput" type="text" class="sidebar-search-input" placeholder="Search chats..." autocomplete="off" />
       </div>
 
-      <!-- Full-width New Chat Pill (exact Gemini shape) -->
+      <!-- Frosted Glass "Gemini | Agent" Segmented Mode Switcher (exact match to Gemini Web) -->
+      <div class="gd-mode-switch-wrap" data-geminidesk-mode-switch="wrap">
+        <div id="modeSwitchPill" class="gd-mode-switch-pill" data-geminidesk-mode-switch="pill" data-active="agent" role="tablist" aria-label="Workspace mode">
+          <div class="gd-mode-switch-thumb" data-geminidesk-mode-switch="thumb" aria-hidden="true"></div>
+          <button id="modeSwitchGeminiBtn" type="button" class="gd-mode-switch-btn" data-geminidesk-mode-switch="btn" data-mode="gemini" role="tab" aria-selected="false" title="Switch to Gemini Web (Ctrl+Shift+A)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C12 7.5 16.5 12 22 12C16.5 12 12 16.5 12 22C12 16.5 7.5 12 2 12C7.5 12 12 7.5 12 2Z" />
+            </svg>
+            <span>Gemini</span>
+          </button>
+          <button id="modeSwitchAgentBtn" type="button" class="gd-mode-switch-btn" data-geminidesk-mode-switch="btn" data-mode="agent" role="tab" aria-selected="true" title="Agent mode">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 17 10 11 4 5"></polyline>
+              <line x1="12" y1="19" x2="20" y2="19"></line>
+            </svg>
+            <span>Agent</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Full-width New Chat Pill (exact Gemini 32px row geometry) -->
       <div class="sidebar-newchat-wrap">
-        <button id="newChatBtn" class="new-chat-pill" title="New Agent chat (Ctrl+N)">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 20h9"></path>
-            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        <button id="newChatBtn" class="new-chat-pill is-active" title="New Agent chat (Ctrl+N)">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-5"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
           </svg>
           <span>New chat</span>
         </button>
       </div>
 
-      <!-- Clean Gemini-style Nav Rows -->
+      <!-- Clean Gemini-style Nav Rows (exact 32px height & 20px icons) -->
       <nav class="sidebar-nav">
-        <button id="navBackToWebBtn" class="sidebar-nav-item" title="Switch back to Gemini Web (Ctrl+Shift+A)">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-          </svg>
-          <span>Gemini</span>
-        </button>
-
-        <button class="sidebar-nav-item active" type="button" title="Currently in Agent mode">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="4 17 10 11 4 5"></polyline>
-            <line x1="12" y1="19" x2="20" y2="19"></line>
-          </svg>
-          <span>Agent</span>
-        </button>
-
         <button id="workspaceBtn" class="sidebar-nav-item" title="Change Agent working folder">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
           </svg>
           <span id="workspaceLabel" class="nav-ellipsis">C:\Users\alial</span>
         </button>
 
         <button id="modePickerBtn" class="sidebar-nav-item" title="Choose Agent permission mode">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
           </svg>
           <span class="nav-ellipsis">Permissions: <strong id="modePickerLabel">Ask</strong></span>
@@ -95,7 +90,7 @@
       <div class="sidebar-section-header">
         <span>All</span>
         <button id="refreshSessionsBtn" class="micro-icon-btn" title="Refresh conversations" aria-label="Refresh conversations">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="23 4 23 10 17 10"></polyline>
             <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
           </svg>
@@ -110,7 +105,7 @@
         <div class="sidebar-fade sidebar-fade-bottom"></div>
       </div>
 
-      <!-- Bottom Account / Engine Footer (matching Ali Alzayer / Pro / Settings row) -->
+      <!-- Bottom Account / Engine Footer (100% matched to Ali Alzayer / Pro / Settings row) -->
       <div class="sidebar-footer">
         <div class="footer-profile">
           <div class="footer-avatar">
@@ -122,7 +117,7 @@
           </div>
         </div>
         <button id="stopEngineBtn" class="icon-btn footer-power-btn" title="Stop Agent engine to free RAM" aria-label="Stop Agent engine">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
             <line x1="12" y1="2" x2="12" y2="12"></line>
           </svg>
@@ -132,14 +127,14 @@
 
     <!-- Main Pure OLED Canvas -->
     <main id="mainCanvas" class="main-canvas empty-state">
-      <!-- Rich deep cobalt-navy ambient glow shown ONLY on empty greeting screen (matched to Gemini Web) -->
+      <!-- Deep crimson-red radial aura shown ONLY on empty greeting screen (matched to Gemini Web geometry) -->
       <div class="home-ambient-glow" aria-hidden="true"></div>
 
       <!-- Subtle top bar (completely clean on home screen unless sidebar is collapsed) -->
       <header class="canvas-topbar">
         <div class="canvas-topbar-left">
           <button id="sidebarExpandBtn" class="icon-btn collapsed-only" title="Open sidebar" aria-label="Open sidebar">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="18" height="16" rx="3"></rect>
               <line x1="9" y1="4" x2="9" y2="20"></line>
             </svg>
@@ -151,7 +146,7 @@
         </div>
       </header>
 
-      <!-- Centered Home Greeting (exact Gemini Web typography — clean heading only) -->
+      <!-- Centered Home Greeting (exact Gemini Web typography — 36px, 40px above composer) -->
       <section id="greetingView" class="greeting-view">
         <h1 class="greeting-title">Where should we start?</h1>
       </section>
@@ -161,7 +156,7 @@
         <div id="messagesContainer" class="messages-container"></div>
       </section>
 
-      <!-- Frosted Glass Single-Row Composer Dock (100% matched to Gemini Web) -->
+      <!-- Frosted Glass Single-Row Composer Dock (100% matched to Gemini Web: 660px x 66px centered at 50% viewport) -->
       <div class="composer-dock">
         <div id="composerDropHint" class="drop-hint hidden">Drop files to attach</div>
 
@@ -169,10 +164,10 @@
           <!-- Attached files chips (hidden when empty) -->
           <div id="attachmentsRow" class="attachments-row hidden"></div>
 
-          <!-- Sleek Single-Line Horizontal Row: [+] [Ask Agent...] [Neon v] [Send] -->
+          <!-- Sleek Single-Line Horizontal Row: [+] [Ask Agent...] [Helium v] [Send] -->
           <div class="composer-row">
             <button id="attachBtn" class="composer-circle-btn" title="Attach files or paste images (Ctrl+V)" aria-label="Attach files">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
               </svg>
@@ -189,13 +184,13 @@
             <div class="composer-right-controls">
               <button id="modelPickerBtn" class="model-picker-btn" title="Choose model &amp; thinking level">
                 <span id="modelPickerLabel">Neon</span>
-                <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="6 9 12 15 18 9"></polyline>
                 </svg>
               </button>
 
               <button id="sendStopBtn" class="send-btn" title="Send (Enter)" aria-label="Send">
-                <svg id="sendIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <svg id="sendIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="12" y1="19" x2="12" y2="5"></line>
                   <polyline points="5 12 12 5 19 12"></polyline>
                 </svg>
@@ -207,6 +202,9 @@
           </div>
         </div>
       </div>
+
+      <!-- Equal bottom flex spacer on empty-state so composer sits at exact 50% viewport height -->
+      <div class="empty-bottom-spacer" aria-hidden="true"></div>
     </main>
   </div>
 

@@ -4,6 +4,10 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using GeminiDesk.Services;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
@@ -14,11 +18,21 @@ namespace GeminiDesk;
 public partial class MainWindow
 {
     private const string AgentVirtualHostName = "agent.geminidesk.local";
+    private static readonly TimeSpan AgentIdleAutoStopDelay = TimeSpan.FromMinutes(5);
 
     private readonly SemaphoreSlim _agentInitLock = new(1, 1);
     private readonly List<AgyPermissionRequestEvent> _pendingPermissionEvents = new();
+    private readonly Dictionary<string, TaskCompletionSource<bool>> _paintAckWaiters = new();
+    private DispatcherTimer? _agentIdleStopTimer;
     private bool _agentWebViewInitialized;
     private bool _agentUiReady;
+    private bool _agentUiTurnRunning;
+    private int _activeAgentPermissionPrompts;
+    private bool _agentAutoStoppedForIdle;
+    private TaskCompletionSource<bool>? _agentUiReadyTcs;
+    private bool _isSwitchingContentView;
+    private Window? _transitionOverlay;
+    private System.Windows.Controls.Image? _transitionOverlayImage;
     private string? _pendingAgentSessionToLoad;
     private string? _agentUiSessionId;
     private string? _pillAgentSessionId;
@@ -33,6 +47,11 @@ public partial class MainWindow
         {
             Dispatcher.BeginInvoke(() =>
             {
+                if (!ev.IsRunning)
+                {
+                    _activeAgentPermissionPrompts = 0;
+                }
+
                 PostToAgentUi(new
                 {
                     type = "engine_state",
@@ -40,6 +59,8 @@ public partial class MainWindow
                     statusText = ev.StatusText,
                     errorMessage = ev.ErrorMessage
                 });
+
+                UpdateAgentIdleAutoStopState();
             });
         };
 
@@ -52,6 +73,87 @@ public partial class MainWindow
         {
             Dispatcher.BeginInvoke(() => HandleAgyPermissionOnUiThread(ev));
         };
+    }
+
+    private bool IsAgentBusy =>
+        _agentUiTurnRunning || _pillAgentRunning || _activeAgentPermissionPrompts > 0;
+
+    private bool ShouldScheduleAgentIdleStop() =>
+        !_disposed &&
+        _agyService.IsRunning &&
+        !IsAgentBusy &&
+        (_mode == WindowMode.Hidden || _contentView != ContentViewMode.Agent);
+
+    private void UpdateAgentIdleAutoStopState()
+    {
+        if (_disposed)
+        {
+            _agentIdleStopTimer?.Stop();
+            return;
+        }
+
+        if (_agentIdleStopTimer is null)
+        {
+            _agentIdleStopTimer = new DispatcherTimer
+            {
+                Interval = AgentIdleAutoStopDelay
+            };
+            _agentIdleStopTimer.Tick += OnAgentIdleStopTimerTick;
+        }
+
+        if (ShouldScheduleAgentIdleStop())
+        {
+            if (!_agentIdleStopTimer.IsEnabled)
+            {
+                _agentIdleStopTimer.Start();
+                AppLogger.Info($"AGY idle auto-stop scheduled ({AgentIdleAutoStopDelay.TotalMinutes:0} min; mode={_mode}, view={_contentView}).");
+            }
+        }
+        else if (_agentIdleStopTimer.IsEnabled)
+        {
+            _agentIdleStopTimer.Stop();
+            AppLogger.Info("AGY idle auto-stop cancelled (Agent active or engine stopped).");
+        }
+    }
+
+    private void OnAgentIdleStopTimerTick(object? sender, EventArgs e)
+    {
+        _agentIdleStopTimer?.Stop();
+
+        if (!ShouldScheduleAgentIdleStop())
+            return;
+
+        _agyService.StopEngine();
+        _agentUiSessionId = null;
+        _pillAgentSessionId = null;
+        _activeAgentPermissionPrompts = 0;
+        _agentAutoStoppedForIdle = true;
+
+        AppLogger.Info("AGY engine auto-stopped after 5 minutes of inactivity (RAM freed).");
+    }
+
+    private void OnMainWindowVisibilityChanged()
+    {
+        UpdateAgentIdleAutoStopState();
+
+        if (_mode != WindowMode.Hidden &&
+            _contentView == ContentViewMode.Agent &&
+            _agentAutoStoppedForIdle &&
+            _agentUiReady &&
+            !_agyService.IsRunning)
+        {
+            _agentAutoStoppedForIdle = false;
+            _ = BootstrapAgentUiAsync();
+        }
+    }
+
+    private void StopAgentIdleAutoStopTimer()
+    {
+        try
+        {
+            _agentIdleStopTimer?.Stop();
+        }
+        catch { }
     }
 
     // =========================================================================
@@ -68,7 +170,13 @@ public partial class MainWindow
 
             if (type == "switch_to_agent")
             {
-                await SwitchContentViewAsync(ContentViewMode.Agent);
+                bool animated = root.TryGetProperty("animated", out var animEl) && animEl.ValueKind == JsonValueKind.True;
+                await SwitchContentViewAsync(ContentViewMode.Agent, animatedFromPill: animated);
+            }
+            else if (type == "paint_ack")
+            {
+                string token = root.TryGetProperty("token", out var tokEl) ? (tokEl.GetString() ?? string.Empty) : string.Empty;
+                ResolvePaintAck(token);
             }
         }
         catch (Exception ex)
@@ -77,56 +185,366 @@ public partial class MainWindow
         }
     }
 
-    private async Task SwitchContentViewAsync(ContentViewMode target, string? sessionIdToLoad = null, string? webSubMode = null)
+    private void ResolvePaintAck(string token)
     {
-        _contentView = target;
-
-        bool isAgent = target == ContentViewMode.Agent;
-        if (!isAgent)
+        if (string.IsNullOrEmpty(token)) return;
+        if (_paintAckWaiters.Remove(token, out var tcs))
         {
-            AgentWebView.Visibility = Visibility.Collapsed;
-            GeminiWebView.Visibility = Visibility.Visible;
+            tcs.TrySetResult(true);
+        }
+    }
 
-            if (string.Equals(webSubMode, "task", StringComparison.OrdinalIgnoreCase))
+    private async Task WaitForGeminiSwitchAndPaintAsync(string mode, int timeoutMs = 150)
+    {
+        if (GeminiWebView.CoreWebView2 is null) return;
+
+        string token = Guid.NewGuid().ToString("N");
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _paintAckWaiters[token] = tcs;
+        try
+        {
+            await GeminiWebView.CoreWebView2.ExecuteScriptAsync(
+                $"window.__geminiDeskSetModeSwitch && window.__geminiDeskSetModeSwitch('{mode}', false, '{token}');");
+            await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
+        }
+        catch { }
+        finally
+        {
+            _paintAckWaiters.Remove(token);
+        }
+    }
+
+    private async Task WaitForAgentSwitchAndPaintAsync(string mode, int timeoutMs = 160)
+    {
+        if (!_agentWebViewInitialized || AgentWebView.CoreWebView2 is null) return;
+
+        string token = Guid.NewGuid().ToString("N");
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _paintAckWaiters[token] = tcs;
+        try
+        {
+            PostToAgentUi(new { type = "sync_mode_switch", mode, animate = false, ackToken = token });
+            await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
+        }
+        catch { }
+        finally
+        {
+            _paintAckWaiters.Remove(token);
+        }
+    }
+
+    private async Task<bool> ShowTransitionOverlaySnapshotAsync()
+    {
+        if (_disposed || !IsVisible || WindowState == WindowState.Minimized || Opacity < 0.5)
+            return false;
+
+        if (WebViewContainer.ActualWidth < 16 || WebViewContainer.ActualHeight < 16)
+            return false;
+
+        try
+        {
+            var topLeftPhys = WebViewContainer.PointToScreen(new System.Windows.Point(0, 0));
+            var bottomRightPhys = WebViewContainer.PointToScreen(new System.Windows.Point(WebViewContainer.ActualWidth, WebViewContainer.ActualHeight));
+
+            int physX = (int)Math.Round(topLeftPhys.X);
+            int physY = (int)Math.Round(topLeftPhys.Y);
+            int physW = (int)Math.Round(bottomRightPhys.X - topLeftPhys.X);
+            int physH = (int)Math.Round(bottomRightPhys.Y - topLeftPhys.Y);
+
+            var snapshot = ScreenCaptureService.CaptureRegionBitmapSource(physX, physY, physW, physH);
+            if (snapshot is null)
+                return false;
+
+            var source = PresentationSource.FromVisual(this);
+            var fromDevice = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+            var topLeftDip = fromDevice.Transform(new System.Windows.Point(physX, physY));
+            var bottomRightDip = fromDevice.Transform(new System.Windows.Point(physX + physW, physY + physH));
+
+            if (_transitionOverlay is null)
             {
-                _ = _geminiBridge.EnsurePromptModeAsync(true);
-            }
-            else if (string.Equals(webSubMode, "chat", StringComparison.OrdinalIgnoreCase))
-            {
-                _ = _geminiBridge.EnsurePromptModeAsync(false);
+                _transitionOverlayImage = new System.Windows.Controls.Image
+                {
+                    Stretch = Stretch.Fill,
+                    SnapsToDevicePixels = true,
+                    UseLayoutRounding = true
+                };
+                RenderOptions.SetBitmapScalingMode(_transitionOverlayImage, BitmapScalingMode.NearestNeighbor);
+
+                _transitionOverlay = new Window
+                {
+                    WindowStyle = WindowStyle.None,
+                    ResizeMode = ResizeMode.NoResize,
+                    AllowsTransparency = true,
+                    Background = Brushes.Transparent,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    Focusable = false,
+                    IsHitTestVisible = false,
+                    Owner = this,
+                    Content = _transitionOverlayImage
+                };
+                _transitionOverlay.SourceInitialized += (s, _) =>
+                {
+                    if (s is Window w)
+                    {
+                        NativeMethods.ConfigureTransitionOverlay(new WindowInteropHelper(w).Handle);
+                    }
+                };
             }
 
-            ShowStatusToast("Gemini");
+            _transitionOverlay.BeginAnimation(OpacityProperty, null);
+            _transitionOverlay.Left = topLeftDip.X;
+            _transitionOverlay.Top = topLeftDip.Y;
+            _transitionOverlay.Width = Math.Max(1, bottomRightDip.X - topLeftDip.X);
+            _transitionOverlay.Height = Math.Max(1, bottomRightDip.Y - topLeftDip.Y);
+            _transitionOverlayImage!.Source = snapshot;
+            _transitionOverlay.Opacity = 1.0;
+
+            if (!_transitionOverlay.IsVisible)
+            {
+                _transitionOverlay.Show();
+            }
+
+            // Ensure DWM has composited the opaque snapshot before touching either WebView2 underneath
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+            await Task.Delay(16);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"ShowTransitionOverlaySnapshotAsync warning: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task FadeOutAndHideTransitionOverlayAsync(int durationMs = 230)
+    {
+        if (_transitionOverlay is null || !_transitionOverlay.IsVisible)
             return;
-        }
 
-        GeminiWebView.Visibility = Visibility.Collapsed;
-        AgentWebView.Visibility = Visibility.Visible;
-
-        if (!string.IsNullOrWhiteSpace(sessionIdToLoad))
+        try
         {
-            _pendingAgentSessionToLoad = sessionIdToLoad;
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var anim = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(durationMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            anim.Completed += (_, _) => done.TrySetResult(true);
+            _transitionOverlay.BeginAnimation(OpacityProperty, anim);
+
+            await Task.WhenAny(done.Task, Task.Delay(durationMs + 80));
         }
-
-        await EnsureAgentWebViewInitializedAsync();
-
-        if (_agentUiReady)
+        catch { }
+        finally
         {
-            if (!string.IsNullOrWhiteSpace(_pendingAgentSessionToLoad))
-            {
-                string sid = _pendingAgentSessionToLoad;
-                _pendingAgentSessionToLoad = null;
-                await LoadSessionIntoAgentUiAsync(sid, AgyAgentService.ResolveDefaultWorkspace(_settings));
-            }
-            else if (string.IsNullOrWhiteSpace(_agentUiSessionId) || !_agyService.IsRunning)
-            {
-                await BootstrapAgentUiAsync();
-            }
-
-            PostToAgentUi(new { type = "focus_input" });
+            HideTransitionOverlayImmediate();
         }
+    }
 
-        ShowStatusToast("Agent mode");
+    private void HideTransitionOverlayImmediate()
+    {
+        if (_transitionOverlay is null) return;
+        try
+        {
+            _transitionOverlay.BeginAnimation(OpacityProperty, null);
+            _transitionOverlay.Opacity = 0;
+            if (_transitionOverlay.IsVisible)
+            {
+                _transitionOverlay.Hide();
+            }
+            if (_transitionOverlayImage is not null)
+            {
+                _transitionOverlayImage.Source = null;
+            }
+        }
+        catch { }
+    }
+
+    private void DisposeTransitionOverlay()
+    {
+        if (_transitionOverlay is null) return;
+        try
+        {
+            _transitionOverlay.Close();
+        }
+        catch { }
+        finally
+        {
+            _transitionOverlay = null;
+            _transitionOverlayImage = null;
+        }
+    }
+
+    private async Task SwitchContentViewAsync(
+        ContentViewMode target,
+        string? sessionIdToLoad = null,
+        string? webSubMode = null,
+        bool animatedFromPill = false)
+    {
+        if (_isSwitchingContentView)
+            return;
+
+        _isSwitchingContentView = true;
+        bool overlayActive = false;
+        try
+        {
+            _contentView = target;
+            bool isAgent = target == ContentViewMode.Agent;
+
+            if (!isAgent)
+            {
+                if (AgentWebView.Visibility == Visibility.Visible)
+                {
+                    if (!animatedFromPill && _agentUiReady)
+                    {
+                        PostToAgentUi(new { type = "sync_mode_switch", mode = "gemini", animate = true });
+                    }
+                    // Let the frosted thumb glide smoothly from Agent -> Gemini before cross-fade
+                    await Task.Delay(145);
+                }
+
+                // Freeze current screen (with thumb already seated on Gemini) over WebViewContainer
+                overlayActive = await ShowTransitionOverlaySnapshotAsync();
+
+                // Reset departing AgentWebView's thumb back to "Agent" WHILE STILL VISIBLE behind the overlay
+                // so Chromium commits a clean GPU texture before hiding (zero flash on next visit!)
+                if (overlayActive && _agentUiReady && AgentWebView.Visibility == Visibility.Visible)
+                {
+                    await WaitForAgentSwitchAndPaintAsync("agent", 140);
+                }
+
+                GeminiWebView.Visibility = Visibility.Visible;
+                AgentWebView.Visibility = Visibility.Collapsed;
+
+                // Ensure arriving GeminiWebView has freshly composited with thumb on "Gemini"
+                await WaitForGeminiSwitchAndPaintAsync("gemini", 140);
+                if (overlayActive)
+                {
+                    await Task.Delay(12);
+                    await FadeOutAndHideTransitionOverlayAsync(200);
+                    overlayActive = false;
+                }
+
+                if (string.Equals(webSubMode, "task", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = _geminiBridge.EnsurePromptModeAsync(true);
+                }
+                else if (string.Equals(webSubMode, "chat", StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = _geminiBridge.EnsurePromptModeAsync(false);
+                }
+
+                ShowStatusToast("Gemini");
+                UpdateAgentIdleAutoStopState();
+                return;
+            }
+
+            _agentAutoStoppedForIdle = false;
+            UpdateAgentIdleAutoStopState();
+
+            if (!string.IsNullOrWhiteSpace(sessionIdToLoad))
+            {
+                _pendingAgentSessionToLoad = sessionIdToLoad;
+            }
+
+            if (GeminiWebView.Visibility == Visibility.Visible)
+            {
+                if (!animatedFromPill && GeminiWebView.CoreWebView2 is not null)
+                {
+                    try
+                    {
+                        await GeminiWebView.CoreWebView2.ExecuteScriptAsync(
+                            "window.__geminiDeskSetModeSwitch && window.__geminiDeskSetModeSwitch('agent', true);");
+                    }
+                    catch { }
+                }
+
+                // Pre-warm AgentWebView while the frosted thumb glides Gemini -> Agent
+                Task glideDelay = Task.Delay(145);
+                if (!_agentWebViewInitialized && _agentUiReadyTcs is null)
+                {
+                    _agentUiReadyTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+                await Task.WhenAll(glideDelay, EnsureAgentWebViewInitializedAsync());
+            }
+            else
+            {
+                if (!_agentWebViewInitialized && _agentUiReadyTcs is null)
+                {
+                    _agentUiReadyTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                }
+                await EnsureAgentWebViewInitializedAsync();
+            }
+
+            // Freeze current screen (with thumb already seated on Agent) over WebViewContainer
+            overlayActive = await ShowTransitionOverlaySnapshotAsync();
+
+            // Reset departing GeminiWebView's thumb back to "Gemini" WHILE STILL VISIBLE behind the overlay
+            // so Chromium commits a clean GPU texture before hiding (zero flash on next visit!)
+            if (overlayActive && GeminiWebView.Visibility == Visibility.Visible)
+            {
+                await WaitForGeminiSwitchAndPaintAsync("gemini", 140);
+            }
+
+            // Keep exact zoom parity between Gemini Web and Agent UI
+            try
+            {
+                double targetZoom = Math.Clamp(GeminiWebView.ZoomFactor, 0.5, 3.0);
+                if (Math.Abs(AgentWebView.ZoomFactor - targetZoom) >= 0.005)
+                {
+                    AgentWebView.ZoomFactor = targetZoom;
+                }
+            }
+            catch { }
+
+            AgentWebView.Visibility = Visibility.Visible;
+            GeminiWebView.Visibility = Visibility.Collapsed;
+
+            // On very first visit, wait behind the opaque overlay until Agent HTML + fonts finish loading
+            if (!_agentUiReady && _agentUiReadyTcs is not null)
+            {
+                await Task.WhenAny(_agentUiReadyTcs.Task, Task.Delay(1800));
+            }
+
+            if (_agentUiReady)
+            {
+                await WaitForAgentSwitchAndPaintAsync("agent", 160);
+            }
+
+            if (overlayActive)
+            {
+                await Task.Delay(12);
+                await FadeOutAndHideTransitionOverlayAsync(200);
+                overlayActive = false;
+            }
+
+            if (_agentUiReady)
+            {
+                PostToAgentUi(new { type = "focus_input" });
+
+                if (!string.IsNullOrWhiteSpace(_pendingAgentSessionToLoad))
+                {
+                    string sid = _pendingAgentSessionToLoad;
+                    _pendingAgentSessionToLoad = null;
+                    _ = LoadSessionIntoAgentUiAsync(sid, AgyAgentService.ResolveDefaultWorkspace(_settings));
+                }
+                else if (string.IsNullOrWhiteSpace(_agentUiSessionId) && !_agyService.IsRunning)
+                {
+                    _ = BootstrapAgentUiAsync();
+                }
+            }
+
+            ShowStatusToast("Agent mode");
+        }
+        finally
+        {
+            if (overlayActive)
+            {
+                HideTransitionOverlayImmediate();
+            }
+            _isSwitchingContentView = false;
+        }
     }
 
     private async Task EnsureAgentWebViewInitializedAsync()
@@ -147,7 +565,8 @@ public partial class MainWindow
             {
                 var envOptions = new CoreWebView2EnvironmentOptions
                 {
-                    AreBrowserExtensionsEnabled = true
+                    AreBrowserExtensionsEnabled = true,
+                    AdditionalBrowserArguments = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
                 };
                 env = await CoreWebView2Environment.CreateAsync(
                     browserExecutableFolder: null,
@@ -298,6 +717,7 @@ public partial class MainWindow
             {
                 case "ui_ready":
                     _agentUiReady = true;
+                    _agentUiReadyTcs?.TrySetResult(true);
                     if (!string.IsNullOrWhiteSpace(_pendingAgentSessionToLoad))
                     {
                         string sid = _pendingAgentSessionToLoad;
@@ -360,6 +780,8 @@ public partial class MainWindow
                     string reqKey = root.TryGetProperty("requestKey", out var rkEl) ? (rkEl.GetString() ?? "") : "";
                     string? optId = root.TryGetProperty("optionId", out var optEl) && optEl.ValueKind == JsonValueKind.String ? optEl.GetString() : null;
                     bool cancelled = root.TryGetProperty("cancelled", out var canEl) && canEl.ValueKind == JsonValueKind.True;
+                    _activeAgentPermissionPrompts = Math.Max(0, _activeAgentPermissionPrompts - 1);
+                    UpdateAgentIdleAutoStopState();
                     await _agyService.RespondToPermissionAsync(reqKey, optId, cancelled);
                     break;
                 }
@@ -373,18 +795,29 @@ public partial class MainWindow
                     break;
 
                 case "stop_engine":
+                    _agentAutoStoppedForIdle = false;
+                    _activeAgentPermissionPrompts = 0;
                     _agyService.StopEngine();
                     _agentUiSessionId = null;
                     _pillAgentSessionId = null;
+                    UpdateAgentIdleAutoStopState();
                     ShowStatusToast("Agent engine stopped (RAM freed)");
                     break;
+
+                case "paint_ack":
+                {
+                    string token = root.TryGetProperty("token", out var tokEl) ? (tokEl.GetString() ?? string.Empty) : string.Empty;
+                    ResolvePaintAck(token);
+                    break;
+                }
 
                 case "switch_to_web":
                 {
                     string? mode = root.TryGetProperty("mode", out var mEl) && mEl.ValueKind == JsonValueKind.String
                         ? mEl.GetString()
                         : null;
-                    await SwitchContentViewAsync(ContentViewMode.Web, webSubMode: mode);
+                    bool animated = root.TryGetProperty("animated", out var animEl) && animEl.ValueKind == JsonValueKind.True;
+                    await SwitchContentViewAsync(ContentViewMode.Web, webSubMode: mode, animatedFromPill: animated);
                     break;
                 }
             }
@@ -595,6 +1028,9 @@ public partial class MainWindow
 
     private async Task HandleAgentUiSendPromptAsync(string text, IReadOnlyList<AgentAttachmentPayload> attachments)
     {
+        _agentUiTurnRunning = true;
+        _agentAutoStoppedForIdle = false;
+        UpdateAgentIdleAutoStopState();
         try
         {
             if (!_agyService.IsRunning || string.IsNullOrWhiteSpace(_agentUiSessionId))
@@ -619,6 +1055,11 @@ public partial class MainWindow
         {
             AppLogger.Error("HandleAgentUiSendPromptAsync failed.", ex);
             PostToAgentUi(new { type = "turn_completed", errorMessage = ex.Message });
+        }
+        finally
+        {
+            _agentUiTurnRunning = false;
+            UpdateAgentIdleAutoStopState();
         }
     }
 
@@ -782,6 +1223,9 @@ public partial class MainWindow
 
     private async void HandleAgyPermissionOnUiThread(AgyPermissionRequestEvent ev)
     {
+        _activeAgentPermissionPrompts++;
+        UpdateAgentIdleAutoStopState();
+
         // If permission arrived while user is in Pill Agent mode or Web view, open MainWindow in Agent mode
         // so the user immediately sees the interactive frosted Permission Card and can Allow/Deny safely.
         if (_mode == WindowMode.Hidden || _contentView != ContentViewMode.Agent || !_agentUiReady)
@@ -832,8 +1276,10 @@ public partial class MainWindow
     {
         if (_pillAgentRunning) return;
         _pillAgentRunning = true;
+        _agentAutoStoppedForIdle = false;
         _lastPillWasAgent = true;
         _pillAgentMarkdown.Clear();
+        UpdateAgentIdleAutoStopState();
 
         try
         {
@@ -884,6 +1330,7 @@ public partial class MainWindow
         finally
         {
             _pillAgentRunning = false;
+            UpdateAgentIdleAutoStopState();
         }
     }
 

@@ -51,7 +51,9 @@
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarExpandBtn = document.getElementById('sidebarExpandBtn');
   const newChatBtn = document.getElementById('newChatBtn');
-  const navBackToWebBtn = document.getElementById('navBackToWebBtn');
+  const modeSwitchPill = document.getElementById('modeSwitchPill');
+  const modeSwitchGeminiBtn = document.getElementById('modeSwitchGeminiBtn');
+  const modeSwitchAgentBtn = document.getElementById('modeSwitchAgentBtn');
   const refreshSessionsBtn = document.getElementById('refreshSessionsBtn');
   const sessionsList = document.getElementById('sessionsList');
   const workspaceBtn = document.getElementById('workspaceBtn');
@@ -604,12 +606,33 @@
 
   function setEmptyState(isEmpty) {
     mainCanvas.classList.toggle('empty-state', isEmpty);
+    newChatBtn.classList.toggle('is-active', isEmpty);
     if (isEmpty) {
       chatTitleText.classList.add('hidden');
       contextUsagePill.classList.add('hidden');
     } else if (chatTitleText.textContent.trim()) {
       chatTitleText.classList.remove('hidden');
     }
+  }
+
+  function setModeSwitchUi(mode, animate = true) {
+    if (!modeSwitchPill) return;
+    if (!animate) modeSwitchPill.classList.add('gd-no-anim');
+    else modeSwitchPill.classList.remove('gd-no-anim');
+    const target = mode === 'gemini' ? 'gemini' : 'agent';
+    modeSwitchPill.setAttribute('data-active', target);
+    if (modeSwitchGeminiBtn) modeSwitchGeminiBtn.setAttribute('aria-selected', target === 'gemini' ? 'true' : 'false');
+    if (modeSwitchAgentBtn) modeSwitchAgentBtn.setAttribute('aria-selected', target === 'agent' ? 'true' : 'false');
+    if (!animate) {
+      void modeSwitchPill.offsetWidth;
+      modeSwitchPill.classList.remove('gd-no-anim');
+    }
+  }
+
+  function triggerSwitchToGemini(mode = 'chat') {
+    if (modeSwitchPill && modeSwitchPill.getAttribute('data-active') === 'gemini') return;
+    setModeSwitchUi('gemini', true);
+    postToHost({ type: 'switch_to_web', mode, animated: true });
   }
 
   function scrollToBottom(force = false) {
@@ -1357,6 +1380,20 @@
         promptInput.focus();
         break;
 
+      case 'sync_mode_switch':
+        setModeSwitchUi(msg.mode || 'agent', !!msg.animate);
+        if (msg.ackToken) {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              postToHost({ type: 'paint_ack', token: msg.ackToken });
+            });
+          });
+        }
+        break;
+
+      case 'enter_view':
+        break;
+
       case 'set_direction':
         applyDirectionOverride(msg.mode || 'off');
         break;
@@ -1386,8 +1423,13 @@
     window.chrome.webview.addEventListener('message', (ev) => handleHostMessage(ev.data));
   }
 
-  brandHomeBtn.addEventListener('click', () => postToHost({ type: 'switch_to_web', mode: 'chat' }));
-  navBackToWebBtn.addEventListener('click', () => postToHost({ type: 'switch_to_web', mode: 'chat' }));
+  brandHomeBtn.addEventListener('click', () => triggerSwitchToGemini('chat'));
+  if (modeSwitchGeminiBtn) {
+    modeSwitchGeminiBtn.addEventListener('click', () => triggerSwitchToGemini('chat'));
+  }
+  if (modeSwitchAgentBtn) {
+    modeSwitchAgentBtn.addEventListener('click', () => setModeSwitchUi('agent', true));
+  }
 
   searchToggleBtn.addEventListener('click', () => {
     const open = sidebarSearchWrap.classList.toggle('hidden');
@@ -1558,5 +1600,16 @@
   });
 
   updateSendButton();
-  postToHost({ type: 'ui_ready' });
+  const signalUiReady = () => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        postToHost({ type: 'ui_ready' });
+      });
+    });
+  };
+  if (document.fonts && document.fonts.ready) {
+    Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 260))]).then(signalUiReady);
+  } else {
+    signalUiReady();
+  }
 })();

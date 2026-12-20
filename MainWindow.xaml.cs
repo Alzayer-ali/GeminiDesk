@@ -293,7 +293,8 @@ public partial class MainWindow : Window
 
             var envOptions = new CoreWebView2EnvironmentOptions
             {
-                AreBrowserExtensionsEnabled = true
+                AreBrowserExtensionsEnabled = true,
+                AdditionalBrowserArguments = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
             };
 
             var env = await CoreWebView2Environment.CreateAsync(
@@ -566,6 +567,7 @@ public partial class MainWindow : Window
             SaveCurrentModeBounds();
             _mode = WindowMode.Hidden;
             Hide();
+            OnMainWindowVisibilityChanged();
         }
 
         _pillWindow.ShowAndFocus();
@@ -645,6 +647,7 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
+        OnMainWindowVisibilityChanged();
     }
 
     private void SwitchToFullMode(bool forceMaximize = false)
@@ -756,6 +759,7 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
+        OnMainWindowVisibilityChanged();
     }
 
     private void HideToTray()
@@ -764,6 +768,7 @@ public partial class MainWindow : Window
         SaveCurrentModeBounds();
         _mode = WindowMode.Hidden;
         Hide();
+        OnMainWindowVisibilityChanged();
     }
 
     private void CancelVoicePolling()
@@ -1385,8 +1390,10 @@ public partial class MainWindow : Window
         try { CancelVoicePolling(); } catch { }
         try { CancelPillStreamPolling(); } catch { }
         try { _statusToastTimer.Stop(); } catch { }
+        try { StopAgentIdleAutoStopTimer(); } catch { }
         try { _hwndSource?.RemoveHook(WindowProc); } catch { }
         try { _pillWindow.Close(); } catch { }
+        try { DisposeTransitionOverlay(); } catch { }
         try { _hotkeyService.Dispose(); } catch { }
         try { _cssManager.Dispose(); } catch { }
         try { _trayService.Dispose(); } catch { }
