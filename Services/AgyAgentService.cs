@@ -43,9 +43,10 @@ public sealed class AgyAgentService : IDisposable
     private Process? _process;
     private StreamWriter? _stdin;
     private CancellationTokenSource? _readerCts;
+    private CancellationTokenSource? _initCts;
     private long _nextRequestId;
-    private bool _initialized;
-    private bool _disposed;
+    private volatile bool _initialized;
+    private volatile bool _disposed;
 
     public bool IsRunning => _process is { HasExited: false } && _initialized;
     public string? ActiveSessionId { get; set; }
@@ -184,9 +185,20 @@ public sealed class AgyAgentService : IDisposable
             };
 
             using var initTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            _initCts = initTimeoutCts;
             initTimeoutCts.CancelAfter(TimeSpan.FromSeconds(20));
 
-            await SendRequestInternalAsync("initialize", initParams, initTimeoutCts.Token).ConfigureAwait(false);
+            try
+            {
+                await SendRequestInternalAsync("initialize", initParams, initTimeoutCts.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (ReferenceEquals(_initCts, initTimeoutCts))
+                {
+                    _initCts = null;
+                }
+            }
             _initialized = true;
 
             AppLogger.Info($"AGY ACP engine initialized (PID={proc.Id}).");
@@ -242,6 +254,324 @@ public sealed class AgyAgentService : IDisposable
 
         UpdateLocalStateFromSessionResult(result);
         return result;
+    }
+
+    public async Task<JsonElement> ResumeSessionAsync(string sessionId, string cwd, CancellationToken ct = default)
+    {
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
+        string safeCwd = Directory.Exists(cwd) ? cwd : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        ActiveWorkspaceDir = safeCwd;
+
+        var result = await SendRequestInternalAsync("session/resume", new
+        {
+            sessionId,
+            cwd = safeCwd,
+            mcpServers = Array.Empty<object>()
+        }, ct).ConfigureAwait(false);
+
+        UpdateLocalStateFromSessionResult(result);
+        return result;
+    }
+
+    public async Task<JsonElement> ForkSessionAsync(string sessionId, string cwd, CancellationToken ct = default)
+    {
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
+        string safeCwd = Directory.Exists(cwd) ? cwd : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        ActiveWorkspaceDir = safeCwd;
+
+        var result = await SendRequestInternalAsync("session/fork", new
+        {
+            sessionId,
+            cwd = safeCwd,
+            mcpServers = Array.Empty<object>()
+        }, ct).ConfigureAwait(false);
+
+        UpdateLocalStateFromSessionResult(result);
+        return result;
+    }
+
+    public async Task CloseSessionAsync(string sessionId, CancellationToken ct = default)
+    {
+        if (!IsRunning || string.IsNullOrWhiteSpace(sessionId))
+            return;
+
+        try
+        {
+            await SendRequestInternalAsync("session/close", new { sessionId }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"CloseSessionAsync warning: {ex.Message}");
+        }
+    }
+
+    public static async Task<(bool Success, string Output)> DeleteConversationAsync(string sessionId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId))
+            return (false, "Missing session ID.");
+
+        // Strict validation: session IDs are UUID/alphanumeric tokens only.
+        foreach (char c in sessionId)
+        {
+            if (!(char.IsLetterOrDigit(c) || c == '-' || c == '_'))
+                return (false, "Invalid session ID format.");
+        }
+
+        string? agyPath = ResolveAgyExecutablePath();
+        if (string.IsNullOrWhiteSpace(agyPath))
+            return (false, "Antigravity CLI (agy.EXE) not found.");
+
+        return await RunAgyCliCommandAsync(agyPath, ["conversations", "clean", "--yes", sessionId], TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+    }
+
+    public static async Task<JsonElement?> GetAccountUsageAsync(CancellationToken ct = default)
+    {
+        string? agyPath = ResolveAgyExecutablePath();
+        if (string.IsNullOrWhiteSpace(agyPath))
+            return null;
+
+        var (ok, output) = await RunAgyCliCommandAsync(agyPath, ["usage", "--json"], TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        if (!ok || string.IsNullOrWhiteSpace(output))
+            return null;
+
+        try
+        {
+            int start = output.IndexOf('{');
+            if (start < 0) return null;
+            using var doc = JsonDocument.Parse(output[start..]);
+            return doc.RootElement.Clone();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"GetAccountUsageAsync parse warning: {ex.Message}");
+            return null;
+        }
+    }
+
+    public static async Task<List<object>> GetMcpServersAsync(CancellationToken ct = default)
+    {
+        var servers = new List<object>();
+        string? agyPath = ResolveAgyExecutablePath();
+        if (string.IsNullOrWhiteSpace(agyPath))
+            return servers;
+
+        var (ok, output) = await RunAgyCliCommandAsync(agyPath, ["mcp", "list"], TimeSpan.FromSeconds(10), ct).ConfigureAwait(false);
+        if (!ok || string.IsNullOrWhiteSpace(output))
+            return servers;
+
+        string[] lines = output.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string rawLine in lines)
+        {
+            string line = rawLine.Trim();
+            if (string.IsNullOrWhiteSpace(line) ||
+                line.StartsWith("NAME", StringComparison.OrdinalIgnoreCase) ||
+                line.StartsWith("No MCP", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string[] parts = System.Text.RegularExpressions.Regex.Split(line, @"\s{2,}");
+            if (parts.Length >= 3)
+            {
+                servers.Add(new
+                {
+                    name = parts[0],
+                    transport = parts[1],
+                    status = parts[2],
+                    command = parts.Length >= 4 ? parts[3] : string.Empty
+                });
+            }
+        }
+
+        return servers;
+    }
+
+    public static bool LaunchInteractiveLogin()
+    {
+        try
+        {
+            string? agyPath = ResolveAgyExecutablePath();
+            if (string.IsNullOrWhiteSpace(agyPath))
+                return false;
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = agyPath,
+                Arguments = "login",
+                UseShellExecute = true
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"LaunchInteractiveLogin warning: {ex.Message}");
+            return false;
+        }
+    }
+
+    public static bool LaunchInteractiveInstall()
+    {
+        try
+        {
+            const string psCmd =
+                "Write-Host 'Installing Google Antigravity CLI (agy)...' -ForegroundColor Cyan; " +
+                "irm https://antigravity.google/cli/install.ps1 | iex; " +
+                "Write-Host ''; " +
+                "Write-Host 'Done! You can close this window and click Retry in GeminiDesk.' -ForegroundColor Green";
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -NoExit -Command \"{psCmd}\"",
+                UseShellExecute = true
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"LaunchInteractiveInstall warning: {ex.Message}");
+            return false;
+        }
+    }
+
+    public static List<object> SearchWorkspaceFiles(string workspaceDir, string query, int maxResults = 30)
+    {
+        var results = new List<object>();
+        if (string.IsNullOrWhiteSpace(workspaceDir) || !Directory.Exists(workspaceDir))
+            return results;
+
+        var ignoredDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".git", "node_modules", "bin", "obj", "publish", ".venv", "venv",
+            ".vs", ".idea", "dist", "out", "__pycache__", ".next", "target",
+            "AppData", "Application Data", "Local Settings", "$Recycle.Bin"
+        };
+
+        string q = (query ?? string.Empty).Trim();
+        var scored = new List<(int Score, string RelPath, string FullPath, string Name, bool IsDir)>();
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((workspaceDir, 0));
+
+        // Guard against huge root folders like C:\Users\<name> by capping traversal depth and visited entries.
+        bool isUserHome = string.Equals(
+            workspaceDir.TrimEnd('\\', '/'),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\', '/'),
+            StringComparison.OrdinalIgnoreCase);
+        int maxDepth = isUserHome ? 2 : 5;
+        int visited = 0;
+        const int maxVisited = 2500;
+
+        while (queue.Count > 0 && visited < maxVisited)
+        {
+            var (dir, depth) = queue.Dequeue();
+            IEnumerable<string> entries;
+            try
+            {
+                entries = Directory.EnumerateFileSystemEntries(dir);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (string entry in entries)
+            {
+                visited++;
+                if (visited >= maxVisited) break;
+
+                string name = Path.GetFileName(entry);
+                if (string.IsNullOrEmpty(name)) continue;
+
+                bool isDir = Directory.Exists(entry);
+                if (isDir)
+                {
+                    if (ignoredDirs.Contains(name) || (name.StartsWith('.') && name.Length > 1 && depth == 0 && isUserHome))
+                        continue;
+                    if (depth < maxDepth)
+                        queue.Enqueue((entry, depth + 1));
+                }
+
+                string rel = Path.GetRelativePath(workspaceDir, entry).Replace('\\', '/');
+                if (string.IsNullOrEmpty(q))
+                {
+                    if (!isDir || depth == 0)
+                    {
+                        scored.Add((isDir ? 2 : 1, rel, entry, name, isDir));
+                    }
+                }
+                else
+                {
+                    if (name.StartsWith(q, StringComparison.OrdinalIgnoreCase))
+                        scored.Add((0, rel, entry, name, isDir));
+                    else if (name.Contains(q, StringComparison.OrdinalIgnoreCase))
+                        scored.Add((1, rel, entry, name, isDir));
+                    else if (rel.Contains(q, StringComparison.OrdinalIgnoreCase))
+                        scored.Add((2, rel, entry, name, isDir));
+                }
+            }
+        }
+
+        foreach (var item in scored
+            .OrderBy(x => x.Score)
+            .ThenBy(x => x.IsDir ? 1 : 0)
+            .ThenBy(x => x.RelPath.Length)
+            .ThenBy(x => x.RelPath, StringComparer.OrdinalIgnoreCase)
+            .Take(maxResults))
+        {
+            results.Add(new
+            {
+                name = item.Name,
+                relativePath = item.RelPath,
+                fullPath = item.FullPath,
+                isDir = item.IsDir
+            });
+        }
+
+        return results;
+    }
+
+    private static async Task<(bool Success, string Output)> RunAgyCliCommandAsync(
+        string agyPath,
+        string[] args,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = agyPath,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = new UTF8Encoding(false),
+                StandardErrorEncoding = new UTF8Encoding(false)
+            };
+            foreach (string a in args)
+                psi.ArgumentList.Add(a);
+
+            using var proc = Process.Start(psi);
+            if (proc is null)
+                return (false, "Failed to start agy.EXE.");
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(timeout);
+
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+
+            await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            string stdout = await stdoutTask.ConfigureAwait(false);
+            string stderr = await stderrTask.ConfigureAwait(false);
+
+            return (proc.ExitCode == 0, string.IsNullOrWhiteSpace(stdout) ? stderr.Trim() : stdout.Trim());
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"RunAgyCliCommandAsync({string.Join(" ", args)}) warning: {ex.Message}");
+            return (false, ex.Message);
+        }
     }
 
     public async Task<JsonElement> SetConfigOptionAsync(string sessionId, string configId, string value, CancellationToken ct = default)
@@ -387,7 +717,33 @@ public sealed class AgyAgentService : IDisposable
 
     public void StopEngine()
     {
-        _lifecycleLock.Wait();
+        try { _initCts?.Cancel(); } catch { }
+
+        if (_lifecycleLock.Wait(TimeSpan.FromSeconds(2)))
+        {
+            try
+            {
+                StopProcessInternal();
+                EngineStateChanged?.Invoke(new AgyEngineStateEvent(false, "Stopped"));
+            }
+            finally
+            {
+                _lifecycleLock.Release();
+            }
+        }
+        else
+        {
+            // Never deadlock the UI thread if initialization is tearing down.
+            StopProcessInternal();
+            EngineStateChanged?.Invoke(new AgyEngineStateEvent(false, "Stopped"));
+        }
+    }
+
+    public async Task StopEngineAsync()
+    {
+        try { _initCts?.Cancel(); } catch { }
+
+        await _lifecycleLock.WaitAsync().ConfigureAwait(false);
         try
         {
             StopProcessInternal();
@@ -629,13 +985,25 @@ public sealed class AgyAgentService : IDisposable
                             ["message"] = $"Method not supported by GeminiDesk client: {method}"
                         }
                     };
-                    _ = WriteLineAsync(errResp.ToJsonString(), CancellationToken.None);
+                    _ = SendFireAndForgetLineAsync(errResp.ToJsonString());
                 }
             }
         }
         catch (Exception ex)
         {
             AppLogger.Warn($"Failed to parse AGY JSON line: {ex.Message}");
+        }
+    }
+
+    private async Task SendFireAndForgetLineAsync(string jsonLine)
+    {
+        try
+        {
+            await WriteLineAsync(jsonLine, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"SendFireAndForgetLineAsync warning: {ex.Message}");
         }
     }
 

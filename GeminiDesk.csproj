@@ -6,16 +6,28 @@
     <AssemblyName>GeminiDesk</AssemblyName>
     <RootNamespace>GeminiDesk</RootNamespace>
     <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>GeminiDesk</Product>
+    <Authors>Ali Alzayer</Authors>
+    <Company>Ali Alzayer</Company>
+    <Description>Native Windows desktop client for Google Gemini with Quick Ask Pill and Antigravity Agent Mode.</Description>
+    <Copyright>Copyright (c) Ali Alzayer</Copyright>
+    <RepositoryUrl>https://github.com/Alzayer-ali/GeminiDesk</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/Alzayer-ali/GeminiDesk</PackageProjectUrl>
 
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
 
-    <!-- Native Windows 11 ARM64 targeting (never fall back to x64) -->
-    <RuntimeIdentifier>win-arm64</RuntimeIdentifier>
-    <PlatformTarget>ARM64</PlatformTarget>
-    <Platforms>ARM64</Platforms>
+    <!-- Native Windows ARM64 (default) & x64 targeting -->
+    <RuntimeIdentifiers>win-arm64;win-x64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-arm64</RuntimeIdentifier>
+    <Platforms>ARM64;x64</Platforms>
+    <PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-arm64'">ARM64</PlatformTarget>
+    <PlatformTarget Condition="'$(RuntimeIdentifier)' == 'win-x64'">x64</PlatformTarget>
     <SelfContained>false</SelfContained>
     <RollForward>Major</RollForward>
     <!-- WPF owns the entry point and PerMonitorV2 is declared in app.manifest -->

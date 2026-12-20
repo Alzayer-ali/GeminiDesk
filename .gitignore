@@ -2,11 +2,21 @@
 bin/
 obj/
 publish/
+dist/
 .vs/
 *.user
 *.suo
 *.cache
 *.log
+
+# Internal planning notes
+PC_Agent_Planning_Transcript.md
+
+# Extras runtime / generated files
+Extras/gemini-in-chrome/mcp-server/node_modules/
+Extras/gemini-in-chrome/mcp-server/.token
+**/__pycache__/
+*.pyc
 
 # OS / Editor
 Thumbs.db

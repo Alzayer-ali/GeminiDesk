@@ -423,7 +423,23 @@
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="13.5"
                                    Foreground="#9AA0A6"
-                                   HorizontalAlignment="Center" />
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   TextWrapping="Wrap"
+                                   MaxWidth="380" />
+                        <Button x:Name="DownloadWebView2Button"
+                                Content="Download Microsoft Edge WebView2 Runtime"
+                                Visibility="Collapsed"
+                                Margin="0,16,0,0"
+                                Padding="16,8"
+                                FontFamily="Segoe UI Variable Text, Segoe UI"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="#FFFFFF"
+                                Background="#2563EB"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Click="DownloadWebView2Button_Click" />
                     </StackPanel>
                 </Border>
             </Grid>

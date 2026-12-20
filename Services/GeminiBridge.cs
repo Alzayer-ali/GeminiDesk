@@ -495,6 +495,59 @@ public sealed class GeminiBridge
         }
     }
 
+    private async Task<string> StopMicAndReadFinalTranscriptAsync(CancellationToken ct)
+    {
+        if (_webView is null)
+            return string.Empty;
+
+        const string stopMicScript = """
+            (() => {
+                const selectors = [
+                    'speech-dictation-mic-button button',
+                    'button[aria-label*="Stop listening" i]',
+                    'button[aria-label*="Stop dictation" i]',
+                    'button[aria-label*="Microphone" i]',
+                    'button[aria-label*="ميكروفون"]',
+                    'button:has(mat-icon[fonticon="mic"])',
+                    'button:has(mat-icon[fonticon="mic_off"])',
+                    'button:has(mat-icon[fonticon="stop"])'
+                ];
+                for (const sel of selectors) {
+                    try {
+                        const btns = document.querySelectorAll(sel);
+                        for (const btn of btns) {
+                            const r = btn.getBoundingClientRect();
+                            if (r.width > 0 && r.height > 0 && !btn.disabled) {
+                                btn.click();
+                                return true;
+                            }
+                        }
+                    } catch { }
+                }
+                return false;
+            })();
+            """;
+
+        string stopRes = await _webView.ExecuteScriptAsync(stopMicScript);
+
+        string transcript = string.Empty;
+        for (int i = 0; i < 8; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Delay(130, ct);
+            string current = await ReadLiveEditorTextAsync();
+            if (!string.IsNullOrWhiteSpace(current))
+            {
+                if (string.Equals(current, transcript, StringComparison.Ordinal) && i >= 2)
+                    break;
+                transcript = current;
+            }
+        }
+
+        AppLogger.Info($"StopMicAndReadFinalTranscriptAsync stopClicked={stopRes}, transcriptLen={transcript.Length}.");
+        return transcript;
+    }
+
     /// <summary>
     /// Stops Gemini's active microphone recording, waits briefly for final speech recognition tokens,
     /// submits the dictated prompt, and streams Gemini's response via onUpdate.
@@ -509,53 +562,7 @@ public sealed class GeminiBridge
 
         try
         {
-            // Click active mic / stop-dictation button to finalize speech-to-text.
-            const string stopMicScript = """
-                (() => {
-                    const selectors = [
-                        'speech-dictation-mic-button button',
-                        'button[aria-label*="Stop listening" i]',
-                        'button[aria-label*="Stop dictation" i]',
-                        'button[aria-label*="Microphone" i]',
-                        'button[aria-label*="ميكروفون"]',
-                        'button:has(mat-icon[fonticon="mic"])',
-                        'button:has(mat-icon[fonticon="mic_off"])',
-                        'button:has(mat-icon[fonticon="stop"])'
-                    ];
-                    for (const sel of selectors) {
-                        try {
-                            const btns = document.querySelectorAll(sel);
-                            for (const btn of btns) {
-                                const r = btn.getBoundingClientRect();
-                                if (r.width > 0 && r.height > 0 && !btn.disabled) {
-                                    btn.click();
-                                    return true;
-                                }
-                            }
-                        } catch { }
-                    }
-                    return false;
-                })();
-                """;
-
-            string stopRes = await _webView.ExecuteScriptAsync(stopMicScript);
-
-            // Wait briefly for final speech recognition words to land in the editor.
-            string transcript = string.Empty;
-            for (int i = 0; i < 8; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                await Task.Delay(130, ct);
-                string current = await ReadLiveEditorTextAsync();
-                if (!string.IsNullOrWhiteSpace(current))
-                {
-                    if (string.Equals(current, transcript, StringComparison.Ordinal) && i >= 2)
-                        break;
-                    transcript = current;
-                }
-            }
-
-            AppLogger.Info($"StopVoiceAndStreamAsync stopClicked={stopRes}, transcriptLen={transcript.Length}.");
+            string transcript = await StopMicAndReadFinalTranscriptAsync(ct);
 
             if (string.IsNullOrWhiteSpace(transcript))
             {

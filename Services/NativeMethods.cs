@@ -31,6 +31,7 @@ public static class NativeMethods
     public const int VK_RSHIFT = 0xA1;
     public const int VK_F23 = 0x86;
     public const ushort VK_NONAME = 0xFC;
+    private const ushort VK_H = 0x48;
 
     public const int HOTKEY_ID_ALT_SHIFT_SPACE = 0x4744; // "GD"
     public const int ERROR_HOTKEY_ALREADY_REGISTERED = 1409;
@@ -476,6 +477,28 @@ public static class NativeMethods
             time = 0,
             dwExtraInfo = extraInfoTag
         };
+
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
+    }
+
+    /// <summary>
+    /// Triggers Windows 11 native Voice Typing (Win+H) into the currently focused text input.
+    /// </summary>
+    public static void SendWinHVoiceTypingShortcut()
+    {
+        var inputs = new INPUT[4];
+
+        inputs[0].type = INPUT_KEYBOARD;
+        inputs[0].U.ki = new KEYBDINPUT { wVk = VK_LWIN, dwFlags = 0 };
+
+        inputs[1].type = INPUT_KEYBOARD;
+        inputs[1].U.ki = new KEYBDINPUT { wVk = VK_H, dwFlags = 0 };
+
+        inputs[2].type = INPUT_KEYBOARD;
+        inputs[2].U.ki = new KEYBDINPUT { wVk = VK_H, dwFlags = KEYEVENTF_KEYUP };
+
+        inputs[3].type = INPUT_KEYBOARD;
+        inputs[3].U.ki = new KEYBDINPUT { wVk = VK_LWIN, dwFlags = KEYEVENTF_KEYUP };
 
         SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }

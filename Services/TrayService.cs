@@ -19,12 +19,15 @@ public sealed class TrayService : IDisposable
     private bool _disposed;
 
     public event Action? OpenFullWindowRequested;
+    public event Action? OpenAgentModeRequested;
     public event Action? QuickAskPillRequested;
     public event Action<bool>? CopilotKeyToggled;
     public event Action<bool>? AltShiftSpaceToggled;
     public event Action? EditCssRequested;
     public event Action? ReloadCssRequested;
+    public event Action? OpenChromeExtensionFolderRequested;
     public event Action<bool>? StartWithWindowsToggled;
+    public event Action? CheckForUpdatesRequested;
     public event Action? QuitRequested;
 
     public TrayService(bool copilotKeyEnabled = true, bool altShiftSpaceEnabled = true)
@@ -35,6 +38,9 @@ public sealed class TrayService : IDisposable
         _boldFont = new Drawing.Font(openFullItem.Font, Drawing.FontStyle.Bold);
         openFullItem.Font = _boldFont;
         openFullItem.Click += (_, _) => OpenFullWindowRequested?.Invoke();
+
+        var openAgentItem = new WinForms.ToolStripMenuItem("Open Agent Mode (Ctrl+Shift+A)");
+        openAgentItem.Click += (_, _) => OpenAgentModeRequested?.Invoke();
 
         var quickAskItem = new WinForms.ToolStripMenuItem("Quick Ask Pill (Copilot key)");
         quickAskItem.Click += (_, _) => QuickAskPillRequested?.Invoke();
@@ -59,6 +65,9 @@ public sealed class TrayService : IDisposable
         var reloadCssItem = new WinForms.ToolStripMenuItem("Reload CSS");
         reloadCssItem.Click += (_, _) => ReloadCssRequested?.Invoke();
 
+        var chromeExtItem = new WinForms.ToolStripMenuItem("Setup Gemini-in-Chrome Extension...");
+        chromeExtItem.Click += (_, _) => OpenChromeExtensionFolderRequested?.Invoke();
+
         _autostartItem = new WinForms.ToolStripMenuItem("Start with Windows")
         {
             CheckOnClick = true,
@@ -70,10 +79,14 @@ public sealed class TrayService : IDisposable
             StartWithWindowsToggled?.Invoke(_autostartItem.Checked);
         };
 
+        var checkUpdatesItem = new WinForms.ToolStripMenuItem($"Check for Updates... (v{UpdateService.GetCurrentVersionString()})");
+        checkUpdatesItem.Click += (_, _) => CheckForUpdatesRequested?.Invoke();
+
         var quitItem = new WinForms.ToolStripMenuItem("Quit");
         quitItem.Click += (_, _) => QuitRequested?.Invoke();
 
         _menu.Items.Add(openFullItem);
+        _menu.Items.Add(openAgentItem);
         _menu.Items.Add(quickAskItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(_copilotKeyItem);
@@ -81,8 +94,10 @@ public sealed class TrayService : IDisposable
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(editCssItem);
         _menu.Items.Add(reloadCssItem);
+        _menu.Items.Add(chromeExtItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(_autostartItem);
+        _menu.Items.Add(checkUpdatesItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(quitItem);
 
@@ -108,8 +123,6 @@ public sealed class TrayService : IDisposable
                 OpenFullWindowRequested?.Invoke();
             }
         };
-
-        _notifyIcon.DoubleClick += (_, _) => OpenFullWindowRequested?.Invoke();
     }
 
     public void UpdateShortcutCheckStates(bool copilotKeyEnabled, bool altShiftSpaceEnabled)

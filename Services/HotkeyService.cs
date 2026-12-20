@@ -23,19 +23,19 @@ public sealed class HotkeyService : IDisposable
     private IntPtr _hwnd = IntPtr.Zero;
     private IntPtr _keyboardHookHandle = IntPtr.Zero;
 
-    private bool _copilotKeyEnabled;
-    private bool _altShiftSpaceEnabled;
+    private volatile bool _copilotKeyEnabled;
+    private volatile bool _altShiftSpaceEnabled;
     private bool _altShiftSpaceRegistered;
 
     private bool _lWinDown;
     private bool _rWinDown;
     private bool _lShiftDown;
     private bool _rShiftDown;
-    private bool _copilotKeyDown;
+    private volatile bool _copilotKeyDown;
     private bool _copilotHoldActive;
     private bool _suppressNextF23KeyUp;
     private long _lastTriggerTicks;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public bool IsCopilotKeyActive => _keyboardHookHandle != IntPtr.Zero;
     public bool IsAltShiftSpaceRegistered => _altShiftSpaceRegistered;

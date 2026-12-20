@@ -17,7 +17,13 @@ public partial class App : Application
     private CancellationTokenSource? _pipeCts;
     private MainWindow? _mainWindow;
 
-    public static bool IsShuttingDown { get; private set; }
+    private static volatile bool _isShuttingDown;
+
+    public static bool IsShuttingDown
+    {
+        get => _isShuttingDown;
+        private set => _isShuttingDown = value;
+    }
 
     public static void RequestShutdown()
     {

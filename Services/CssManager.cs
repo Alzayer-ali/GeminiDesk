@@ -23,7 +23,7 @@ public sealed class CssManager : IDisposable
     private string? _documentCreatedScriptId;
     private FileSystemWatcher? _watcher;
     private System.Threading.Timer? _debounceTimer;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public string CssFilePath => AppPaths.UserCssPath;
     public string CurrentCss { get; private set; } = string.Empty;
@@ -194,14 +194,30 @@ public sealed class CssManager : IDisposable
         }
     }
 
+    private const string BuiltinSwitcherCss = """
+        [data-geminidesk-mode-switch="wrap"]{width:100%!important;margin:0 0 10px 0!important;padding:0!important;box-sizing:border-box!important}
+        bard-sidenav:not(.sidenav-open) [data-geminidesk-mode-switch="wrap"],.sidenav-with-history-container:not(.expanded) [data-geminidesk-mode-switch="wrap"]{display:none!important}
+        [data-geminidesk-mode-switch="pill"]{position:relative!important;display:grid!important;grid-template-columns:1fr 1fr!important;align-items:center!important;width:100%!important;height:38px!important;padding:3px!important;box-sizing:border-box!important;border-radius:9999px!important;background:rgba(255,255,255,0.055)!important;backdrop-filter:blur(22px) saturate(145%)!important;-webkit-backdrop-filter:blur(22px) saturate(145%)!important;border:1px solid rgba(255,255,255,0.13)!important;box-shadow:0 6px 18px rgba(0,0,0,0.30),inset 0 1px 0 rgba(255,255,255,0.07)!important}
+        [data-geminidesk-mode-switch="thumb"]{position:absolute!important;top:3px!important;left:3px!important;width:calc(50% - 3px)!important;height:calc(100% - 6px)!important;border-radius:9999px!important;pointer-events:none!important;z-index:0!important;box-sizing:border-box!important;background:rgba(255,255,255,0.16)!important;border:1px solid rgba(255,255,255,0.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,0.14),0 2px 8px rgba(0,0,0,0.22)!important;transform:translateX(0%)!important;transition:transform 145ms cubic-bezier(0.22,1,0.36,1)!important;will-change:transform!important}
+        [data-geminidesk-mode-switch="pill"][data-active="agent"] [data-geminidesk-mode-switch="thumb"]{transform:translateX(100%)!important}
+        [data-geminidesk-mode-switch="pill"].gd-no-anim [data-geminidesk-mode-switch="thumb"]{transition:none!important}
+        bard-sidenav [data-geminidesk-mode-switch="btn"],[data-geminidesk-mode-switch="btn"]{position:relative!important;z-index:1!important;width:100%!important;height:100%!important;margin:0!important;padding:0 10px!important;border:none!important;border-radius:9999px!important;background:transparent!important;background-color:transparent!important;box-shadow:none!important;color:rgba(255,255,255,0.68)!important;font-family:'Google Sans Flex','Google Sans','Segoe UI',sans-serif!important;font-size:13px!important;font-weight:500!important;line-height:17px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;cursor:pointer!important;user-select:none!important;outline:none!important;box-sizing:border-box!important;transition:color 180ms ease!important}
+        bard-sidenav [data-geminidesk-mode-switch="btn"]:hover,[data-geminidesk-mode-switch="btn"]:hover{background:transparent!important;color:rgba(255,255,255,0.94)!important}
+        bard-sidenav [data-geminidesk-mode-switch="btn"][aria-selected="true"],[data-geminidesk-mode-switch="btn"][aria-selected="true"]{background:transparent!important;color:#FFFFFF!important}
+        [data-geminidesk-mode-switch="btn"] svg{flex-shrink:0!important;display:block!important}
+        """;
+
     private static string BuildDocumentCreatedScript(string css)
     {
         string cssJson = JsonSerializer.Serialize(css);
+        string builtinCssJson = JsonSerializer.Serialize(BuiltinSwitcherCss);
         return $$"""
             (() => {
                 if (location.hostname !== 'gemini.google.com' && !location.hostname.endsWith('.gemini.google.com')) return;
 
+                const BUILTIN_STYLE_ID = 'geminidesk-builtin-css';
                 const STYLE_ID = 'geminidesk-custom-css';
+                const BUILTIN_CSS = {{builtinCssJson}};
                 window.__geminiDeskCssText = {{cssJson}};
 
                 let applying = false;
@@ -213,6 +229,14 @@ public sealed class CssManager : IDisposable
 
                     applying = true;
                     try {
+                        let builtin = document.getElementById(BUILTIN_STYLE_ID);
+                        if (!builtin) {
+                            builtin = document.createElement('style');
+                            builtin.id = BUILTIN_STYLE_ID;
+                            builtin.type = 'text/css';
+                            builtin.textContent = BUILTIN_CSS;
+                            parent.appendChild(builtin);
+                        }
                         let style = document.getElementById(STYLE_ID);
                         if (!style) {
                             style = document.createElement('style');
@@ -228,6 +252,35 @@ public sealed class CssManager : IDisposable
                     } finally {
                         applying = false;
                     }
+                }
+
+                // Forward GeminiDesk app-level shortcuts reliably even while WebView2 holds Win32 keyboard focus.
+                if (!window.__geminiDeskGlobalShortcutsInstalled) {
+                    window.__geminiDeskGlobalShortcutsInstalled = true;
+                    document.addEventListener('keydown', (e) => {
+                        if (!window.chrome || !window.chrome.webview) return;
+                        if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey) {
+                            const k = (e.key || '').toLowerCase();
+                            if (k === 'a') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                window.chrome.webview.postMessage({ type: 'switch_to_agent', animated: false });
+                            } else if (k === 'r') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                window.chrome.webview.postMessage({ type: 'reload_css' });
+                            }
+                        } else if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && (e.key || '').toLowerCase() === 'n') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            window.chrome.webview.postMessage({ type: 'new_chat' });
+                        } else if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+                            const hasOpenOverlay = document.querySelector('.cdk-overlay-pane [role="menu"], .cdk-overlay-pane [role="dialog"], .cdk-overlay-pane [role="listbox"]');
+                            if (!hasOpenOverlay) {
+                                window.chrome.webview.postMessage({ type: 'escape_pressed' });
+                            }
+                        }
+                    }, true);
                 }
 
                 window.__geminiDeskApplyCss = applyCss;

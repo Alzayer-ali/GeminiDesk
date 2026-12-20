@@ -8,6 +8,9 @@
 </head>
 <body class="dark-theme">
   <div id="app" class="app-shell">
+    <!-- Responsive Mini-Chat Drawer Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
     <!-- Left Sidebar (#0F1014 — 100% pixel-matched to Gemini Web sidebar) -->
     <aside id="sidebar" class="sidebar">
       <!-- Top Brand Row: 4-color Gemini Spark + Gemini | Search + Sidebar Collapse -->
@@ -18,7 +21,7 @@
         </button>
 
         <div class="brand-actions">
-          <button id="searchToggleBtn" class="icon-btn" title="Search chats" aria-label="Search chats">
+          <button id="searchToggleBtn" class="icon-btn" title="Search chats (Ctrl+K)" aria-label="Search chats">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="11" cy="11" r="7"></circle>
               <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
@@ -35,7 +38,10 @@
 
       <!-- Optional Inline Search Filter -->
       <div id="sidebarSearchWrap" class="sidebar-search-wrap hidden">
-        <input id="sidebarSearchInput" type="text" class="sidebar-search-input" placeholder="Search chats..." autocomplete="off" />
+        <div class="sidebar-search-box">
+          <input id="sidebarSearchInput" type="text" class="sidebar-search-input" placeholder="Search chats..." autocomplete="off" />
+          <button id="sidebarSearchClearBtn" type="button" class="search-clear-btn hidden" title="Clear search" aria-label="Clear search">&times;</button>
+        </div>
       </div>
 
       <!-- Frosted Glass "Gemini | Agent" Segmented Mode Switcher (exact match to Gemini Web) -->
@@ -71,11 +77,11 @@
 
       <!-- Clean Gemini-style Nav Rows (exact 32px height & 20px icons) -->
       <nav class="sidebar-nav">
-        <button id="workspaceBtn" class="sidebar-nav-item" title="Change Agent working folder">
+        <button id="workspaceBtn" class="sidebar-nav-item" title="Change or open Agent workspace folder">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
           </svg>
-          <span id="workspaceLabel" class="nav-ellipsis">C:\Users\alial</span>
+          <span id="workspaceLabel" class="nav-ellipsis">Workspace</span>
         </button>
 
         <button id="modePickerBtn" class="sidebar-nav-item" title="Choose Agent permission mode">
@@ -105,9 +111,9 @@
         <div class="sidebar-fade sidebar-fade-bottom"></div>
       </div>
 
-      <!-- Bottom Account / Engine Footer (100% matched to Ali Alzayer / Pro / Settings row) -->
+      <!-- Bottom Account / Engine Footer (interactive quota & engine control popover) -->
       <div class="sidebar-footer">
-        <div class="footer-profile">
+        <button id="footerProfileBtn" type="button" class="footer-profile" title="Quota usage, MCP servers &amp; engine settings">
           <div class="footer-avatar">
             <span class="status-dot" id="engineStatusDot"></span>
           </div>
@@ -115,7 +121,7 @@
             <div class="footer-name">Agent</div>
             <div class="footer-sub"><span id="tierBadge">Pro</span> · <span id="engineStatusText">Connecting...</span></div>
           </div>
-        </div>
+        </button>
         <button id="stopEngineBtn" class="icon-btn footer-power-btn" title="Stop Agent engine to free RAM" aria-label="Stop Agent engine">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
             <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
@@ -143,8 +149,25 @@
         </div>
         <div class="canvas-topbar-right">
           <span id="contextUsagePill" class="context-usage-pill hidden" title="Context window usage"></span>
+          <button id="exportChatBtn" class="icon-btn topbar-action-btn hidden" title="Export conversation as Markdown" aria-label="Export conversation">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
         </div>
       </header>
+
+      <!-- Actionable Engine Disconnected / Error Banner (hidden when connected) -->
+      <div id="engineBanner" class="engine-banner hidden" role="status">
+        <span id="engineBannerText" class="engine-banner-text">Agent engine is stopped.</span>
+        <div class="engine-banner-actions">
+          <button id="engineBannerInstallBtn" type="button" class="banner-btn primary hidden">Install Antigravity CLI</button>
+          <button id="engineBannerStartBtn" type="button" class="banner-btn primary">Start engine</button>
+          <button id="engineBannerLoginBtn" type="button" class="banner-btn hidden">Sign in</button>
+        </div>
+      </div>
 
       <!-- Centered Home Greeting (exact Gemini Web typography — 36px, 40px above composer) -->
       <section id="greetingView" class="greeting-view">
@@ -153,8 +176,20 @@
 
       <!-- Scrollable Conversation Stream -->
       <section id="messagesScroll" class="messages-scroll">
+        <div id="sessionLoadingBar" class="session-loading-bar hidden">
+          <span class="loading-spinner"></span>
+          <span>Loading conversation...</span>
+        </div>
         <div id="messagesContainer" class="messages-container"></div>
       </section>
+
+      <!-- Floating Frosted Scroll-to-Bottom Button (exact Gemini Web behavior) -->
+      <button id="scrollBottomBtn" type="button" class="scroll-bottom-btn hidden" title="Scroll to bottom" aria-label="Scroll to bottom">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <polyline points="19 12 12 19 5 12"></polyline>
+        </svg>
+      </button>
 
       <!-- Frosted Glass Single-Row Composer Dock (100% matched to Gemini Web: 660px x 66px centered at 50% viewport) -->
       <div class="composer-dock">
@@ -164,9 +199,9 @@
           <!-- Attached files chips (hidden when empty) -->
           <div id="attachmentsRow" class="attachments-row hidden"></div>
 
-          <!-- Sleek Single-Line Horizontal Row: [+] [Ask Agent...] [Helium v] [Send] -->
+          <!-- Sleek Single-Line Horizontal Row: [+] [Ask Agent...] [Neon v] [Mic] [Send] -->
           <div class="composer-row">
-            <button id="attachBtn" class="composer-circle-btn" title="Attach files or paste images (Ctrl+V)" aria-label="Attach files">
+            <button id="attachBtn" class="composer-circle-btn" title="Add files, screenshot, @file or /skill" aria-label="Add attachments or tools">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                 <line x1="12" y1="5" x2="12" y2="19"></line>
                 <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -189,6 +224,15 @@
                 </svg>
               </button>
 
+              <button id="micBtn" class="composer-circle-btn mic-btn" title="Voice typing (Win+H)" aria-label="Voice typing">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                  <line x1="12" y1="19" x2="12" y2="23"></line>
+                  <line x1="8" y1="23" x2="16" y2="23"></line>
+                </svg>
+              </button>
+
               <button id="sendStopBtn" class="send-btn" title="Send (Enter)" aria-label="Send">
                 <svg id="sendIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="12" y1="19" x2="12" y2="5"></line>
@@ -203,19 +247,95 @@
         </div>
       </div>
 
-      <!-- Equal bottom flex spacer on empty-state so composer sits at exact 50% viewport height -->
-      <div class="empty-bottom-spacer" aria-hidden="true"></div>
+      <!-- Equal bottom flex spacer on empty-state so composer stays at EXACT 50% viewport height,
+           with subtle zero-state quick action pills underneath matching Gemini Web -->
+      <div class="empty-bottom-spacer">
+        <div id="starterChips" class="starter-chips" aria-label="Quick actions">
+          <button type="button" class="starter-chip" data-starter="workspace">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <span>Explore workspace</span>
+          </button>
+          <button type="button" class="starter-chip" data-starter="screenshot">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+            <span>Take screenshot</span>
+          </button>
+          <button type="button" class="starter-chip" data-starter="skills">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+            <span>Commands &amp; Skills</span>
+          </button>
+          <button type="button" class="starter-chip" data-starter="quota">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span>Usage &amp; MCP</span>
+          </button>
+        </div>
+      </div>
     </main>
   </div>
 
   <!-- Top-Level Overlay Portal directly inside <body> (OUTSIDE .composer-shell!)
-       so Chromium backdrop-filter genuinely blurs canvas text & glow behind all menus! -->
+       so Chromium backdrop-filter genuinely blurs canvas text & glow behind ALL menus & modals! -->
   <div id="overlayRoot" class="overlay-root">
+    <!-- Workspace Picker Popover -->
+    <div id="workspacePopover" class="glass-popover workspace-popover hidden" role="menu"></div>
+
+    <!-- Permission Mode Popover -->
     <div id="modePopover" class="glass-popover mode-popover hidden" role="menu"></div>
 
+    <!-- Attach & Tools (+) Popover -->
+    <div id="attachPopover" class="glass-popover attach-popover hidden" role="menu">
+      <button type="button" class="popover-item" id="attachUploadBtn">
+        <div class="popover-item-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+        </div>
+        <div class="popover-item-main">
+          <span class="popover-item-title">Upload files</span>
+          <span class="popover-item-sub">Images, code, PDFs or drag &amp; drop</span>
+        </div>
+      </button>
+      <button type="button" class="popover-item" id="attachScreenshotBtn">
+        <div class="popover-item-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+        </div>
+        <div class="popover-item-main">
+          <span class="popover-item-title">Take screenshot</span>
+          <span class="popover-item-sub">Capture active screen (Ctrl+Shift+S)</span>
+        </div>
+      </button>
+      <div class="popover-divider"></div>
+      <button type="button" class="popover-item" id="attachMentionBtn">
+        <div class="popover-item-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"></path></svg>
+        </div>
+        <div class="popover-item-main">
+          <span class="popover-item-title">Mention workspace file</span>
+          <span class="popover-item-sub">Type @ to reference files</span>
+        </div>
+      </button>
+      <button type="button" class="popover-item" id="attachSlashBtn">
+        <div class="popover-item-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+        </div>
+        <div class="popover-item-main">
+          <span class="popover-item-title">Commands &amp; skills</span>
+          <span class="popover-item-sub">Type / to browse Agent skills</span>
+        </div>
+      </button>
+      <div class="popover-divider"></div>
+      <button type="button" class="popover-item" id="attachWorkspaceBtn">
+        <div class="popover-item-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+        </div>
+        <div class="popover-item-main">
+          <span class="popover-item-title">Change workspace folder</span>
+          <span class="popover-item-sub" id="attachWorkspaceSub">Select folder</span>
+        </div>
+      </button>
+    </div>
+
+    <!-- Model & Thinking Level Popovers -->
     <div id="modelPopover" class="glass-popover model-popover hidden" role="menu">
       <div id="modelOptionsList" class="popover-list"></div>
-      <div class="popover-divider"></div>
+      <div id="thinkingSectionDivider" class="popover-divider"></div>
       <button type="button" class="popover-item thinking-trigger-btn" id="thinkingRowBtn">
         <div class="popover-item-main">
           <span class="popover-item-title">Thinking level</span>
@@ -229,7 +349,7 @@
 
     <div id="thinkingPopover" class="glass-popover thinking-popover hidden" role="menu"></div>
 
-    <!-- Frosted Glass Slash Commands & Skills Picker -->
+    <!-- Frosted Glass Slash Commands & Skills Picker (/) -->
     <div id="slashPopover" class="glass-popover slash-popover hidden" role="listbox" aria-label="Commands and skills">
       <div class="slash-popover-header">
         <span>Commands &amp; Skills</span>
@@ -237,6 +357,69 @@
       </div>
       <div id="slashList" class="popover-list slash-list"></div>
     </div>
+
+    <!-- Frosted Glass Workspace File Mention Picker (@) -->
+    <div id="mentionPopover" class="glass-popover mention-popover hidden" role="listbox" aria-label="Workspace files">
+      <div class="slash-popover-header">
+        <span>Workspace Files</span>
+        <span id="mentionCountBadge" class="slash-count-badge"></span>
+      </div>
+      <div id="mentionList" class="popover-list slash-list"></div>
+    </div>
+
+    <!-- Session Row Context Menu (...) -->
+    <div id="sessionMenuPopover" class="glass-popover session-menu-popover hidden" role="menu"></div>
+
+    <!-- Footer Control, Quota Usage & MCP Status Popover -->
+    <div id="statusPopover" class="glass-popover status-popover hidden" role="dialog" aria-label="Agent status and quota">
+      <div class="status-popover-header">
+        <span class="status-popover-title">Agent Control</span>
+        <button id="refreshStatusBtn" type="button" class="micro-icon-btn" title="Refresh quota &amp; MCP status" aria-label="Refresh">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="statusQuotaSection" class="status-section">
+        <div class="status-section-label">Usage Limits</div>
+        <div id="statusQuotaBody" class="status-loading">Loading quota...</div>
+      </div>
+      <div class="popover-divider"></div>
+      <div id="statusMcpSection" class="status-section">
+        <div class="status-section-label">MCP Servers <span id="statusMcpCount" class="status-count-pill"></span></div>
+        <div id="statusMcpBody" class="status-mcp-list"></div>
+      </div>
+      <div class="popover-divider"></div>
+      <div class="status-actions-row">
+        <button id="statusRestartBtn" type="button" class="status-action-btn">Restart</button>
+        <button id="statusToggleEngineBtn" type="button" class="status-action-btn danger">Stop Engine</button>
+        <button id="statusLoginBtn" type="button" class="status-action-btn">Sign in</button>
+      </div>
+    </div>
+
+    <!-- Frosted Rename / Confirm Modal Dialog -->
+    <div id="modalBackdrop" class="modal-backdrop hidden">
+      <div class="glass-modal" role="dialog" aria-modal="true">
+        <h3 id="modalTitle" class="modal-title"></h3>
+        <p id="modalMessage" class="modal-message hidden"></p>
+        <input id="modalInput" type="text" class="modal-input hidden" autocomplete="off" />
+        <div class="modal-actions">
+          <button id="modalCancelBtn" type="button" class="modal-btn">Cancel</button>
+          <button id="modalConfirmBtn" type="button" class="modal-btn primary">Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Screen Image Lightbox -->
+    <div id="imageLightbox" class="image-lightbox hidden" role="dialog" aria-modal="true">
+      <button id="lightboxCloseBtn" type="button" class="lightbox-close-btn" title="Close (Esc)" aria-label="Close">&times;</button>
+      <img id="lightboxImg" src="" alt="" />
+      <div id="lightboxCaption" class="lightbox-caption"></div>
+    </div>
+
+    <!-- Subtle Frosted Toast Stack -->
+    <div id="toastStack" class="toast-stack" aria-live="polite"></div>
   </div>
 
   <!-- Hidden file input fallback -->

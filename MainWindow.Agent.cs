@@ -35,11 +35,9 @@ public partial class MainWindow
     private System.Windows.Controls.Image? _transitionOverlayImage;
     private string? _pendingAgentSessionToLoad;
     private string? _agentUiSessionId;
-    private string? _pillAgentSessionId;
-    private bool _lastPillWasAgent;
-    private bool _pillAgentRunning;
-    private readonly StringBuilder _pillAgentMarkdown = new();
-    private string? _pillAgentTitle;
+    private string? _lastActiveAgentSessionId;
+    private string? _lastActiveAgentCwd;
+    private bool _isCapturingAgentScreen;
 
     private void WireAgentService()
     {
@@ -76,10 +74,11 @@ public partial class MainWindow
     }
 
     private bool IsAgentBusy =>
-        _agentUiTurnRunning || _pillAgentRunning || _activeAgentPermissionPrompts > 0;
+        _agentUiTurnRunning || _activeAgentPermissionPrompts > 0;
 
     private bool ShouldScheduleAgentIdleStop() =>
         !_disposed &&
+        !_isCapturingAgentScreen &&
         _agyService.IsRunning &&
         !IsAgentBusy &&
         (_mode == WindowMode.Hidden || _contentView != ContentViewMode.Agent);
@@ -116,16 +115,21 @@ public partial class MainWindow
         }
     }
 
-    private void OnAgentIdleStopTimerTick(object? sender, EventArgs e)
+    private async void OnAgentIdleStopTimerTick(object? sender, EventArgs e)
     {
         _agentIdleStopTimer?.Stop();
 
         if (!ShouldScheduleAgentIdleStop())
             return;
 
-        _agyService.StopEngine();
+        if (!string.IsNullOrWhiteSpace(_agentUiSessionId))
+        {
+            _lastActiveAgentSessionId = _agentUiSessionId;
+            _lastActiveAgentCwd = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings);
+        }
+
+        await _agyService.StopEngineAsync();
         _agentUiSessionId = null;
-        _pillAgentSessionId = null;
         _activeAgentPermissionPrompts = 0;
         _agentAutoStoppedForIdle = true;
 
@@ -143,7 +147,7 @@ public partial class MainWindow
             !_agyService.IsRunning)
         {
             _agentAutoStoppedForIdle = false;
-            _ = BootstrapAgentUiAsync();
+            _ = ResumeOrBootstrapAgentUiAsync();
         }
     }
 
@@ -177,6 +181,19 @@ public partial class MainWindow
             {
                 string token = root.TryGetProperty("token", out var tokEl) ? (tokEl.GetString() ?? string.Empty) : string.Empty;
                 ResolvePaintAck(token);
+            }
+            else if (type == "reload_css")
+            {
+                await ReloadCssWithFeedbackAsync();
+            }
+            else if (type == "new_chat")
+            {
+                await _geminiBridge.NavigateNewChatAsync();
+                ShowStatusToast("New chat");
+            }
+            else if (type == "escape_pressed" && _mode == WindowMode.MiniChat)
+            {
+                HideToTray();
             }
         }
         catch (Exception ex)
@@ -414,6 +431,22 @@ public partial class MainWindow
                     await WaitForAgentSwitchAndPaintAsync("agent", 140);
                 }
 
+                // Keep exact zoom parity when returning from Agent -> Gemini Web
+                try
+                {
+                    if (_agentWebViewInitialized)
+                    {
+                        double targetZoom = Math.Clamp(AgentWebView.ZoomFactor, 0.5, 3.0);
+                        if (Math.Abs(GeminiWebView.ZoomFactor - targetZoom) >= 0.005)
+                        {
+                            _isRestoringZoom = true;
+                            try { GeminiWebView.ZoomFactor = targetZoom; }
+                            finally { _isRestoringZoom = false; }
+                        }
+                    }
+                }
+                catch { }
+
                 GeminiWebView.Visibility = Visibility.Visible;
                 AgentWebView.Visibility = Visibility.Collapsed;
 
@@ -531,7 +564,7 @@ public partial class MainWindow
                 }
                 else if (string.IsNullOrWhiteSpace(_agentUiSessionId) && !_agyService.IsRunning)
                 {
-                    _ = BootstrapAgentUiAsync();
+                    _ = ResumeOrBootstrapAgentUiAsync();
                 }
             }
 
@@ -592,8 +625,19 @@ public partial class MainWindow
             core.WebMessageReceived += AgentWebView_WebMessageReceived;
             core.NewWindowRequested += AgentWebView_NewWindowRequested;
             core.ContextMenuRequested += AgentWebView_ContextMenuRequested;
+            core.PermissionRequested += AgentWebView_PermissionRequested;
+            core.ProcessFailed += AgentWebView_ProcessFailed;
 
-            AgentWebView.ZoomFactor = Math.Clamp(_settings.ZoomFactor, 0.5, 3.0);
+            AgentWebView.ZoomFactorChanged += AgentWebView_ZoomFactorChanged;
+            _isRestoringZoom = true;
+            try
+            {
+                AgentWebView.ZoomFactor = Math.Clamp(_settings.ZoomFactor, 0.5, 3.0);
+            }
+            finally
+            {
+                _isRestoringZoom = false;
+            }
 
             _agentWebViewInitialized = true;
             core.Navigate($"https://{AgentVirtualHostName}/index.html");
@@ -608,6 +652,54 @@ public partial class MainWindow
         finally
         {
             _agentInitLock.Release();
+        }
+    }
+
+    private void AgentWebView_ZoomFactorChanged(object? sender, EventArgs e)
+    {
+        if (_isRestoringZoom || !_agentWebViewInitialized)
+            return;
+
+        double current = Math.Clamp(AgentWebView.ZoomFactor, 0.5, 3.0);
+        if (Math.Abs(current - _settings.ZoomFactor) >= 0.005)
+        {
+            _settings.ZoomFactor = current;
+            _settings.Save();
+        }
+    }
+
+    private void AgentWebView_PermissionRequested(object? sender, CoreWebView2PermissionRequestedEventArgs e)
+    {
+        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
+            uri.Host.Equals(AgentVirtualHostName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (e.PermissionKind is CoreWebView2PermissionKind.ClipboardRead
+                or CoreWebView2PermissionKind.Microphone)
+            {
+                e.State = CoreWebView2PermissionState.Allow;
+                e.Handled = true;
+                AppLogger.Info($"AgentWebView permission auto-allowed: {e.PermissionKind}");
+            }
+        }
+    }
+
+    private void AgentWebView_ProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        AppLogger.Error($"AgentWebView process failed: Kind={e.ProcessFailedKind}, Reason={e.Reason}");
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+        {
+            _agentUiReady = false;
+            Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    AgentWebView.CoreWebView2?.Reload();
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Error("Failed to reload AgentWebView after renderer crash.", ex);
+                }
+            });
         }
     }
 
@@ -656,6 +748,14 @@ public partial class MainWindow
             dirSubmenu.Children.Add(ltrItem);
             dirSubmenu.Children.Add(resetItem);
             e.MenuItems.Add(dirSubmenu);
+
+            var newChatItem = env.CreateContextMenuItem("New Agent Chat  (Ctrl+N)", null, CoreWebView2ContextMenuItemKind.Command);
+            newChatItem.CustomItemSelected += (_, _) => PostToAgentUi(new { type = "new_chat_command" });
+            e.MenuItems.Add(newChatItem);
+
+            var switchWebItem = env.CreateContextMenuItem("Switch to Gemini  (Ctrl+Shift+A)", null, CoreWebView2ContextMenuItemKind.Command);
+            switchWebItem.CustomItemSelected += (_, _) => _ = SwitchContentViewAsync(ContentViewMode.Web);
+            e.MenuItems.Add(switchWebItem);
         }
         catch (Exception ex)
         {
@@ -727,13 +827,14 @@ public partial class MainWindow
                     }
                     else
                     {
-                        await BootstrapAgentUiAsync();
+                        await ResumeOrBootstrapAgentUiAsync();
                     }
                     PostToAgentUi(new { type = "focus_input" });
                     FlushPendingPermissionsToAgentUi();
                     break;
 
                 case "new_session":
+                    _lastActiveAgentSessionId = null;
                     await CreateNewSessionForAgentUiAsync();
                     break;
 
@@ -748,6 +849,48 @@ public partial class MainWindow
                     if (!string.IsNullOrWhiteSpace(sid))
                     {
                         await LoadSessionIntoAgentUiAsync(sid, string.IsNullOrWhiteSpace(cwd) ? AgyAgentService.ResolveDefaultWorkspace(_settings) : cwd);
+                    }
+                    break;
+                }
+
+                case "fork_session":
+                {
+                    string sid = root.TryGetProperty("sessionId", out var sidEl) ? (sidEl.GetString() ?? "") : "";
+                    string cwd = root.TryGetProperty("cwd", out var cwdEl) ? (cwdEl.GetString() ?? "") : "";
+                    if (!string.IsNullOrWhiteSpace(sid))
+                    {
+                        await HandleAgentForkSessionAsync(sid, string.IsNullOrWhiteSpace(cwd) ? AgyAgentService.ResolveDefaultWorkspace(_settings) : cwd);
+                    }
+                    break;
+                }
+
+                case "delete_session":
+                {
+                    string sid = root.TryGetProperty("sessionId", out var sidEl) ? (sidEl.GetString() ?? "") : "";
+                    if (!string.IsNullOrWhiteSpace(sid))
+                    {
+                        await HandleAgentDeleteSessionAsync(sid);
+                    }
+                    break;
+                }
+
+                case "pin_session":
+                {
+                    string sid = root.TryGetProperty("sessionId", out var sidEl) ? (sidEl.GetString() ?? "") : "";
+                    if (!string.IsNullOrWhiteSpace(sid))
+                    {
+                        HandleAgentTogglePinSession(sid);
+                    }
+                    break;
+                }
+
+                case "rename_session":
+                {
+                    string sid = root.TryGetProperty("sessionId", out var sidEl) ? (sidEl.GetString() ?? "") : "";
+                    string title = root.TryGetProperty("title", out var ttlEl) ? (ttlEl.GetString() ?? "") : "";
+                    if (!string.IsNullOrWhiteSpace(sid))
+                    {
+                        HandleAgentRenameSession(sid, title);
                     }
                     break;
                 }
@@ -790,18 +933,139 @@ public partial class MainWindow
                     HandleAgentPickFiles();
                     break;
 
+                case "files_dropped":
+                    HandleAgentFilesDropped(e.AdditionalObjects);
+                    break;
+
+                case "paste_clipboard_files":
+                    HandleAgentPasteClipboardFiles();
+                    break;
+
+                case "capture_screen":
+                    await HandleAgentCaptureScreenAsync();
+                    break;
+
+                case "start_voice_typing":
+                    HandleAgentStartVoiceTyping();
+                    break;
+
+                case "search_workspace_files":
+                {
+                    string query = root.TryGetProperty("query", out var qEl) ? (qEl.GetString() ?? "") : "";
+                    int reqId = root.TryGetProperty("requestId", out var rEl) && rEl.ValueKind == JsonValueKind.Number ? rEl.GetInt32() : 0;
+                    await HandleSearchWorkspaceFilesAsync(query, reqId);
+                    break;
+                }
+
                 case "pick_workspace":
                     await HandleAgentPickWorkspaceAsync();
+                    break;
+
+                case "select_workspace":
+                {
+                    string folder = root.TryGetProperty("workspaceDir", out var wEl) ? (wEl.GetString() ?? "") : "";
+                    if (!string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
+                    {
+                        await ApplyAgentWorkspaceChangeAsync(folder);
+                    }
+                    break;
+                }
+
+                case "open_workspace_folder":
+                {
+                    string folder = root.TryGetProperty("path", out var pEl) ? (pEl.GetString() ?? "") : "";
+                    if (string.IsNullOrWhiteSpace(folder))
+                        folder = AgyAgentService.ResolveDefaultWorkspace(_settings);
+                    HandleOpenLocalPath(folder, revealInExplorer: false);
+                    break;
+                }
+
+                case "open_path":
+                {
+                    string path = root.TryGetProperty("path", out var pEl) ? (pEl.GetString() ?? "") : "";
+                    HandleOpenLocalPath(path, revealInExplorer: false);
+                    break;
+                }
+
+                case "reveal_path":
+                {
+                    string path = root.TryGetProperty("path", out var pEl) ? (pEl.GetString() ?? "") : "";
+                    HandleOpenLocalPath(path, revealInExplorer: true);
+                    break;
+                }
+
+                case "export_markdown":
+                {
+                    string title = root.TryGetProperty("title", out var ttlEl) ? (ttlEl.GetString() ?? "agent-chat") : "agent-chat";
+                    string content = root.TryGetProperty("content", out var cntEl) ? (cntEl.GetString() ?? "") : "";
+                    HandleExportMarkdown(title, content);
+                    break;
+                }
+
+                case "get_agent_status":
+                    await HandleGetAgentStatusAsync();
+                    break;
+
+                case "start_engine":
+                    _agentAutoStoppedForIdle = false;
+                    await ResumeOrBootstrapAgentUiAsync();
+                    break;
+
+                case "restart_engine":
+                    _agentAutoStoppedForIdle = false;
+                    _activeAgentPermissionPrompts = 0;
+                    if (!string.IsNullOrWhiteSpace(_agentUiSessionId))
+                    {
+                        _lastActiveAgentSessionId = _agentUiSessionId;
+                        _lastActiveAgentCwd = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings);
+                    }
+                    await _agyService.StopEngineAsync();
+                    _agentUiSessionId = null;
+                    await ResumeOrBootstrapAgentUiAsync();
+                    ShowStatusToast("Agent engine restarted");
+                    break;
+
+                case "open_agy_login":
+                    if (AgyAgentService.LaunchInteractiveLogin())
+                    {
+                        ShowStatusToast("Opened Antigravity sign-in terminal");
+                    }
+                    else
+                    {
+                        ShowStatusToast("Antigravity CLI (agy.exe) not found");
+                    }
+                    break;
+
+                case "install_agy_cli":
+                    if (AgyAgentService.LaunchInteractiveInstall())
+                    {
+                        ShowStatusToast("Opened Antigravity CLI installer terminal");
+                    }
+                    else
+                    {
+                        ShowStatusToast("Could not launch PowerShell installer");
+                    }
                     break;
 
                 case "stop_engine":
                     _agentAutoStoppedForIdle = false;
                     _activeAgentPermissionPrompts = 0;
-                    _agyService.StopEngine();
+                    if (!string.IsNullOrWhiteSpace(_agentUiSessionId))
+                    {
+                        _lastActiveAgentSessionId = _agentUiSessionId;
+                        _lastActiveAgentCwd = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings);
+                    }
+                    await _agyService.StopEngineAsync();
                     _agentUiSessionId = null;
-                    _pillAgentSessionId = null;
                     UpdateAgentIdleAutoStopState();
                     ShowStatusToast("Agent engine stopped (RAM freed)");
+                    break;
+
+                case "shortcut_escape":
+                    if (_mode == WindowMode.MiniChat)
+                    {
+                        HideToTray();
+                    }
                     break;
 
                 case "paint_ack":
@@ -828,12 +1092,55 @@ public partial class MainWindow
         }
     }
 
+    private async Task ResumeOrBootstrapAgentUiAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_lastActiveAgentSessionId))
+        {
+            string sid = _lastActiveAgentSessionId;
+            string cwd = !string.IsNullOrWhiteSpace(_lastActiveAgentCwd) && Directory.Exists(_lastActiveAgentCwd)
+                ? _lastActiveAgentCwd
+                : AgyAgentService.ResolveDefaultWorkspace(_settings);
+
+            try
+            {
+                PostWorkspaceStateToUi(cwd);
+                await _agyService.EnsureInitializedAsync();
+                await RefreshAgentSessionsListAsync();
+                var res = await _agyService.ResumeSessionAsync(sid, cwd);
+                _agentUiSessionId = _agyService.ActiveSessionId ?? sid;
+                _lastActiveAgentSessionId = _agentUiSessionId;
+                _lastActiveAgentCwd = cwd;
+                res = await ApplySavedAgentPreferencesAsync(_agentUiSessionId, res);
+                SendSessionReadyToAgentUi(res, cwd);
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"ResumeSessionAsync({sid}) failed, falling back to new session: {ex.Message}");
+                _lastActiveAgentSessionId = null;
+            }
+        }
+
+        await BootstrapAgentUiAsync();
+    }
+
+    private void PostWorkspaceStateToUi(string cwd)
+    {
+        _settings.RememberAgentWorkspace(cwd);
+        PostToAgentUi(new
+        {
+            type = "workspace_changed",
+            workspaceDir = cwd,
+            recentWorkspaces = _settings.RecentAgentWorkspaces
+        });
+    }
+
     private async Task BootstrapAgentUiAsync()
     {
         try
         {
             string cwd = AgyAgentService.ResolveDefaultWorkspace(_settings);
-            PostToAgentUi(new { type = "workspace_changed", workspaceDir = cwd });
+            PostWorkspaceStateToUi(cwd);
 
             await _agyService.EnsureInitializedAsync();
             await RefreshAgentSessionsListAsync();
@@ -862,7 +1169,10 @@ public partial class MainWindow
                 PostToAgentUi(new
                 {
                     type = "sessions_list",
-                    sessions = sessionsEl
+                    sessions = sessionsEl,
+                    pinnedIds = _settings.PinnedAgentSessions,
+                    renamedTitles = _settings.RenamedAgentSessions,
+                    recentWorkspaces = _settings.RecentAgentWorkspaces
                 });
             }
         }
@@ -872,6 +1182,17 @@ public partial class MainWindow
         }
     }
 
+    private void PostSessionMetadataToUi()
+    {
+        PostToAgentUi(new
+        {
+            type = "session_meta_updated",
+            pinnedIds = _settings.PinnedAgentSessions,
+            renamedTitles = _settings.RenamedAgentSessions,
+            recentWorkspaces = _settings.RecentAgentWorkspaces
+        });
+    }
+
     private async Task CreateNewSessionForAgentUiAsync()
     {
         try
@@ -879,6 +1200,8 @@ public partial class MainWindow
             string cwd = AgyAgentService.ResolveDefaultWorkspace(_settings);
             var res = await _agyService.NewSessionAsync(cwd);
             _agentUiSessionId = _agyService.ActiveSessionId;
+            _lastActiveAgentSessionId = _agentUiSessionId;
+            _lastActiveAgentCwd = cwd;
 
             res = await ApplySavedAgentPreferencesAsync(_agentUiSessionId, res);
             SendSessionReadyToAgentUi(res, cwd);
@@ -897,13 +1220,46 @@ public partial class MainWindow
             _agentUiSessionId = sessionId;
             var res = await _agyService.LoadSessionAsync(sessionId, cwd);
             _agentUiSessionId = _agyService.ActiveSessionId ?? sessionId;
+            _lastActiveAgentSessionId = _agentUiSessionId;
+            _lastActiveAgentCwd = cwd;
             SendSessionReadyToAgentUi(res, cwd);
         }
         catch (Exception ex)
         {
             AppLogger.Error($"LoadSessionIntoAgentUiAsync failed for {sessionId}.", ex);
-            PostToAgentUi(new { type = "turn_completed", errorMessage = $"Failed to load session: {ex.Message}" });
+            PostToAgentUi(new { type = "session_load_error", sessionId, errorMessage = $"Failed to load session: {ex.Message}" });
         }
+    }
+
+    private static bool ConfigHasAllowedValue(JsonElement sessionResult, string configId, string value)
+    {
+        if (sessionResult.ValueKind != JsonValueKind.Object ||
+            !sessionResult.TryGetProperty("configOptions", out var cfgArr) ||
+            cfgArr.ValueKind != JsonValueKind.Array)
+        {
+            return true;
+        }
+
+        foreach (var opt in cfgArr.EnumerateArray())
+        {
+            if (opt.TryGetProperty("id", out var idEl) &&
+                string.Equals(idEl.GetString(), configId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!opt.TryGetProperty("options", out var optionsEl) || optionsEl.ValueKind != JsonValueKind.Array)
+                    return false;
+
+                foreach (var choice in optionsEl.EnumerateArray())
+                {
+                    if (choice.TryGetProperty("value", out var vEl) &&
+                        string.Equals(vEl.GetString(), value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        return false;
     }
 
     private async Task<JsonElement> ApplySavedAgentPreferencesAsync(string? sessionId, JsonElement sessionResult)
@@ -916,7 +1272,8 @@ public partial class MainWindow
         try
         {
             if (!string.IsNullOrWhiteSpace(_settings.AgentModel) &&
-                !string.Equals(_agyService.CurrentModelId, _settings.AgentModel, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(_agyService.CurrentModelId, _settings.AgentModel, StringComparison.OrdinalIgnoreCase) &&
+                ConfigHasAllowedValue(latest, "model", _settings.AgentModel))
             {
                 var updated = await _agyService.SetConfigOptionAsync(sessionId, "model", _settings.AgentModel);
                 if (updated.ValueKind == JsonValueKind.Object && updated.TryGetProperty("configOptions", out _))
@@ -924,7 +1281,8 @@ public partial class MainWindow
             }
 
             if (!string.IsNullOrWhiteSpace(_settings.AgentThoughtLevel) &&
-                !string.Equals(_agyService.CurrentThoughtLevel, _settings.AgentThoughtLevel, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(_agyService.CurrentThoughtLevel, _settings.AgentThoughtLevel, StringComparison.OrdinalIgnoreCase) &&
+                ConfigHasAllowedValue(latest, "thought_level", _settings.AgentThoughtLevel))
             {
                 var updated = await _agyService.SetConfigOptionAsync(sessionId, "thought_level", _settings.AgentThoughtLevel);
                 if (updated.ValueKind == JsonValueKind.Object && updated.TryGetProperty("configOptions", out _))
@@ -932,7 +1290,8 @@ public partial class MainWindow
             }
 
             if (!string.IsNullOrWhiteSpace(_settings.AgentMode) &&
-                !string.Equals(_agyService.CurrentModeId, _settings.AgentMode, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(_agyService.CurrentModeId, _settings.AgentMode, StringComparison.OrdinalIgnoreCase) &&
+                ConfigHasAllowedValue(latest, "mode", _settings.AgentMode))
             {
                 var updated = await _agyService.SetConfigOptionAsync(sessionId, "mode", _settings.AgentMode);
                 if (updated.ValueKind == JsonValueKind.Object && updated.TryGetProperty("configOptions", out _))
@@ -1017,7 +1376,21 @@ public partial class MainWindow
 
             if (!string.IsNullOrWhiteSpace(_agentUiSessionId))
             {
-                await _agyService.SetConfigOptionAsync(_agentUiSessionId, configId, value);
+                var updated = await _agyService.SetConfigOptionAsync(_agentUiSessionId, configId, value);
+                if (updated.ValueKind == JsonValueKind.Object &&
+                    updated.TryGetProperty("configOptions", out var cfgEl))
+                {
+                    PostToAgentUi(new
+                    {
+                        type = "session_update",
+                        sessionId = _agentUiSessionId,
+                        update = new
+                        {
+                            sessionUpdate = "config_option_update",
+                            configOptions = cfgEl
+                        }
+                    });
+                }
             }
         }
         catch (Exception ex)
@@ -1035,7 +1408,7 @@ public partial class MainWindow
         {
             if (!_agyService.IsRunning || string.IsNullOrWhiteSpace(_agentUiSessionId))
             {
-                await BootstrapAgentUiAsync();
+                await ResumeOrBootstrapAgentUiAsync();
             }
 
             if (string.IsNullOrWhiteSpace(_agentUiSessionId))
@@ -1043,6 +1416,7 @@ public partial class MainWindow
                 throw new InvalidOperationException("No active Agent session.");
             }
 
+            _lastActiveAgentSessionId = _agentUiSessionId;
             await _agyService.SendPromptAsync(_agentUiSessionId, text, attachments);
             PostToAgentUi(new { type = "turn_completed" });
             await RefreshAgentSessionsListAsync();
@@ -1075,11 +1449,65 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true)
             return;
 
+        PostPickedPathsToAgentUi(dialog.FileNames);
+    }
+
+    private void HandleAgentFilesDropped(IReadOnlyList<object>? additionalObjects)
+    {
+        if (additionalObjects is null || additionalObjects.Count == 0)
+            return;
+
+        var paths = new List<string>();
+        foreach (object obj in additionalObjects)
+        {
+            if (obj is CoreWebView2File file && !string.IsNullOrWhiteSpace(file.Path) && File.Exists(file.Path))
+            {
+                paths.Add(file.Path);
+            }
+        }
+
+        if (paths.Count > 0)
+        {
+            PostPickedPathsToAgentUi(paths);
+        }
+    }
+
+    private void HandleAgentPasteClipboardFiles()
+    {
+        try
+        {
+            if (!Clipboard.ContainsFileDropList())
+                return;
+
+            var files = Clipboard.GetFileDropList();
+            var paths = new List<string>();
+            foreach (string? file in files)
+            {
+                if (!string.IsNullOrWhiteSpace(file) && File.Exists(file))
+                {
+                    paths.Add(file);
+                }
+            }
+
+            if (paths.Count > 0)
+            {
+                PostPickedPathsToAgentUi(paths);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"HandleAgentPasteClipboardFiles warning: {ex.Message}");
+        }
+    }
+
+    private void PostPickedPathsToAgentUi(IEnumerable<string> filePaths)
+    {
         var picked = new List<object>();
-        foreach (string path in dialog.FileNames)
+        foreach (string path in filePaths)
         {
             try
             {
+                if (!File.Exists(path)) continue;
                 string fileName = Path.GetFileName(path);
                 string mime = AttachmentItem.GuessMimeType(Path.GetExtension(path));
                 string? b64 = null;
@@ -1103,7 +1531,7 @@ public partial class MainWindow
             }
             catch (Exception ex)
             {
-                AppLogger.Warn($"HandleAgentPickFiles skipped '{path}': {ex.Message}");
+                AppLogger.Warn($"PostPickedPathsToAgentUi skipped '{path}': {ex.Message}");
             }
         }
 
@@ -1111,6 +1539,95 @@ public partial class MainWindow
         {
             PostToAgentUi(new { type = "files_picked", files = picked });
         }
+    }
+
+    private async Task HandleAgentCaptureScreenAsync()
+    {
+        if (_isCapturingAgentScreen) return;
+        _isCapturingAgentScreen = true;
+        bool wasVisible = IsVisible;
+        try
+        {
+            if (wasVisible)
+            {
+                Hide();
+                await Task.Delay(130);
+            }
+
+            AttachmentItem item = await Task.Run(ScreenCaptureService.CaptureActiveMonitorAttachment);
+
+            if (wasVisible && !_disposed)
+            {
+                Show();
+                if (_hwnd != IntPtr.Zero)
+                {
+                    NativeMethods.ForceForegroundWindow(_hwnd);
+                }
+                Activate();
+            }
+
+            PostToAgentUi(new
+            {
+                type = "files_picked",
+                files = new[]
+                {
+                    new
+                    {
+                        fileName = item.FileName,
+                        mimeType = item.MimeType,
+                        base64Data = Convert.ToBase64String(item.Data),
+                        sourcePath = (string?)null
+                    }
+                }
+            });
+            ShowStatusToast("Screenshot attached");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("HandleAgentCaptureScreenAsync failed.", ex);
+            if (wasVisible && !_disposed && !IsVisible)
+            {
+                Show();
+                Activate();
+            }
+            ShowStatusToast("Screen capture failed");
+        }
+        finally
+        {
+            _isCapturingAgentScreen = false;
+            UpdateAgentIdleAutoStopState();
+        }
+    }
+
+    private void HandleAgentStartVoiceTyping()
+    {
+        try
+        {
+            if (_hwnd != IntPtr.Zero)
+            {
+                NativeMethods.ForceForegroundWindow(_hwnd);
+            }
+            Activate();
+            AgentWebView.Focus();
+            NativeMethods.SendWinHVoiceTypingShortcut();
+            ShowStatusToast("Voice typing (Win+H)");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"HandleAgentStartVoiceTyping warning: {ex.Message}");
+        }
+    }
+
+    private async Task HandleSearchWorkspaceFilesAsync(string query, int requestId)
+    {
+        string cwd = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings);
+        var files = await Task.Run(() => AgyAgentService.SearchWorkspaceFiles(cwd, query, maxResults: 30));
+        PostToAgentUi(new
+        {
+            type = "workspace_files_result",
+            requestId,
+            files
+        });
     }
 
     private async Task HandleAgentPickWorkspaceAsync()
@@ -1124,15 +1641,252 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
             return;
 
-        _settings.AgentWorkspaceDir = dialog.FolderName;
+        await ApplyAgentWorkspaceChangeAsync(dialog.FolderName);
+    }
+
+    private async Task ApplyAgentWorkspaceChangeAsync(string folder)
+    {
+        _settings.AgentWorkspaceDir = folder;
+        _settings.RememberAgentWorkspace(folder);
         _settings.Save();
 
-        PostToAgentUi(new { type = "workspace_changed", workspaceDir = dialog.FolderName });
-        ShowStatusToast($"Workspace: {Path.GetFileName(dialog.FolderName)}");
+        PostWorkspaceStateToUi(folder);
+        ShowStatusToast($"Workspace: {Path.GetFileName(folder.TrimEnd('\\', '/'))}");
 
         if (_agyService.IsRunning)
         {
+            _lastActiveAgentSessionId = null;
             await CreateNewSessionForAgentUiAsync();
+        }
+    }
+
+    private void HandleAgentTogglePinSession(string sessionId)
+    {
+        _settings.PinnedAgentSessions ??= new List<string>();
+        int idx = _settings.PinnedAgentSessions.FindIndex(id => string.Equals(id, sessionId, StringComparison.OrdinalIgnoreCase));
+        bool pinned;
+        if (idx >= 0)
+        {
+            _settings.PinnedAgentSessions.RemoveAt(idx);
+            pinned = false;
+        }
+        else
+        {
+            _settings.PinnedAgentSessions.Insert(0, sessionId);
+            pinned = true;
+        }
+
+        _settings.Save();
+        PostSessionMetadataToUi();
+        ShowStatusToast(pinned ? "Chat pinned" : "Chat unpinned");
+    }
+
+    private void HandleAgentRenameSession(string sessionId, string newTitle)
+    {
+        _settings.RenamedAgentSessions ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string cleaned = newTitle.Trim();
+        if (string.IsNullOrEmpty(cleaned))
+        {
+            _settings.RenamedAgentSessions.Remove(sessionId);
+        }
+        else
+        {
+            _settings.RenamedAgentSessions[sessionId] = cleaned;
+        }
+
+        _settings.Save();
+        PostSessionMetadataToUi();
+        ShowStatusToast("Chat renamed");
+    }
+
+    private async Task HandleAgentDeleteSessionAsync(string sessionId)
+    {
+        try
+        {
+            var (ok, output) = await AgyAgentService.DeleteConversationAsync(sessionId);
+            if (!ok)
+            {
+                ShowStatusToast("Could not delete chat");
+                AppLogger.Warn($"DeleteConversationAsync({sessionId}) failed: {output}");
+                PostToAgentUi(new { type = "session_deleted", sessionId, success = false, errorMessage = output });
+                return;
+            }
+
+            _settings.PinnedAgentSessions?.RemoveAll(id => string.Equals(id, sessionId, StringComparison.OrdinalIgnoreCase));
+            _settings.RenamedAgentSessions?.Remove(sessionId);
+            _settings.Save();
+
+            bool wasActive = string.Equals(_agentUiSessionId, sessionId, StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(_lastActiveAgentSessionId, sessionId, StringComparison.OrdinalIgnoreCase);
+            if (wasActive)
+            {
+                _agentUiSessionId = null;
+                _lastActiveAgentSessionId = null;
+            }
+
+            PostToAgentUi(new { type = "session_deleted", sessionId, success = true, wasActive });
+            await RefreshAgentSessionsListAsync();
+            if (wasActive)
+            {
+                await CreateNewSessionForAgentUiAsync();
+            }
+            ShowStatusToast("Chat deleted");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error($"HandleAgentDeleteSessionAsync({sessionId}) failed.", ex);
+            PostToAgentUi(new { type = "session_deleted", sessionId, success = false, errorMessage = ex.Message });
+        }
+    }
+
+    private async Task HandleAgentForkSessionAsync(string sessionId, string cwd)
+    {
+        try
+        {
+            var res = await _agyService.ForkSessionAsync(sessionId, cwd);
+            string? forkedId = _agyService.ActiveSessionId;
+            await RefreshAgentSessionsListAsync();
+
+            if (!string.IsNullOrWhiteSpace(forkedId))
+            {
+                await LoadSessionIntoAgentUiAsync(forkedId, cwd);
+                ShowStatusToast("Conversation forked");
+            }
+            else
+            {
+                SendSessionReadyToAgentUi(res, cwd);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error($"HandleAgentForkSessionAsync({sessionId}) failed.", ex);
+            PostToAgentUi(new { type = "session_load_error", sessionId, errorMessage = $"Failed to fork conversation: {ex.Message}" });
+        }
+    }
+
+    private void HandleOpenLocalPath(string rawPath, bool revealInExplorer)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return;
+
+        try
+        {
+            string target = rawPath.Trim();
+            if (target.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+            {
+                if (Uri.TryCreate(target, UriKind.Absolute, out var fileUri))
+                {
+                    target = fileUri.LocalPath;
+                }
+            }
+
+            // Strip any #L12-L34 line anchor suffix if still present
+            int hashIdx = target.IndexOf('#');
+            if (hashIdx > 0)
+            {
+                target = target[..hashIdx];
+            }
+
+            // Normalize leading slash on Windows paths like /C:/Users/...
+            if (target.Length >= 3 && target[0] == '/' && char.IsLetter(target[1]) && target[2] == ':')
+            {
+                target = target[1..];
+            }
+            target = target.Replace('/', '\\');
+
+            if (!File.Exists(target) && !Directory.Exists(target))
+            {
+                string cwd = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings);
+                string combined = Path.GetFullPath(Path.Combine(cwd, target));
+                if (File.Exists(combined) || Directory.Exists(combined))
+                {
+                    target = combined;
+                }
+                else
+                {
+                    ShowStatusToast("Path not found");
+                    return;
+                }
+            }
+
+            if (revealInExplorer && File.Exists(target))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{target}\"") { UseShellExecute = true });
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"HandleOpenLocalPath('{rawPath}') warning: {ex.Message}");
+            ShowStatusToast("Could not open path");
+        }
+    }
+
+    private void HandleExportMarkdown(string title, string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return;
+
+        try
+        {
+            string safeName = string.Concat(title.Split(Path.GetInvalidFileNameChars())).Trim();
+            if (string.IsNullOrWhiteSpace(safeName)) safeName = "agent-chat";
+            if (safeName.Length > 60) safeName = safeName[..60].Trim();
+
+            var dlg = new SaveFileDialog
+            {
+                Title = "Export Conversation as Markdown",
+                Filter = "Markdown File (*.md)|*.md|Text File (*.txt)|*.txt",
+                FileName = $"{safeName}.md",
+                DefaultExt = ".md"
+            };
+
+            if (dlg.ShowDialog(this) == true)
+            {
+                File.WriteAllText(dlg.FileName, content, Encoding.UTF8);
+                ShowStatusToast("Conversation exported");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("HandleExportMarkdown failed.", ex);
+            ShowStatusToast("Export failed");
+        }
+    }
+
+    private async Task HandleGetAgentStatusAsync()
+    {
+        try
+        {
+            var usageTask = AgyAgentService.GetAccountUsageAsync();
+            var mcpTask = AgyAgentService.GetMcpServersAsync();
+            await Task.WhenAll(usageTask, mcpTask);
+
+            PostToAgentUi(new
+            {
+                type = "agent_status",
+                agyFound = AgyAgentService.ResolveAgyExecutablePath() is not null,
+                isRunning = _agyService.IsRunning,
+                workspaceDir = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings),
+                usage = await usageTask,
+                mcpServers = await mcpTask
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"HandleGetAgentStatusAsync warning: {ex.Message}");
+            PostToAgentUi(new
+            {
+                type = "agent_status",
+                agyFound = AgyAgentService.ResolveAgyExecutablePath() is not null,
+                isRunning = _agyService.IsRunning,
+                workspaceDir = _agyService.ActiveWorkspaceDir ?? AgyAgentService.ResolveDefaultWorkspace(_settings),
+                usage = (object?)null,
+                mcpServers = Array.Empty<object>()
+            });
         }
     }
 
@@ -1154,7 +1908,7 @@ public partial class MainWindow
     }
 
     // =========================================================================
-    // LIVE AGY EVENT DISPATCH (Main Agent UI + Floating Pill Agent Mode)
+    // LIVE AGY EVENT DISPATCH (Main Agent UI)
     // =========================================================================
 
     private void HandleAgySessionUpdateOnUiThread(AgySessionUpdateEvent ev)
@@ -1170,55 +1924,6 @@ public partial class MainWindow
                 update = ev.Update
             });
         }
-
-        // Stream into Floating Pill if Pill Agent turn is running for this session
-        if (_pillAgentRunning && string.Equals(ev.SessionId, _pillAgentSessionId, StringComparison.OrdinalIgnoreCase))
-        {
-            switch (ev.UpdateType)
-            {
-                case "session_info_update":
-                    if (ev.Update.TryGetProperty("title", out var tEl) && tEl.ValueKind == JsonValueKind.String)
-                    {
-                        _pillAgentTitle = tEl.GetString();
-                    }
-                    break;
-
-                case "agent_thought_chunk":
-                    _pillWindow.UpdateStreamingStatus("Agent is thinking...");
-                    break;
-
-                case "tool_call":
-                case "tool_call_update":
-                {
-                    string toolLabel = ev.Update.TryGetProperty("title", out var tl) && tl.ValueKind == JsonValueKind.String
-                        ? tl.GetString()!
-                        : (ev.Update.TryGetProperty("name", out var nm) && nm.ValueKind == JsonValueKind.String ? nm.GetString()! : "tool");
-                    string status = ev.Update.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.String
-                        ? st.GetString()!
-                        : "in_progress";
-                    string msg = status == "completed" ? $"Finished: {toolLabel}" : $"Running: {toolLabel}...";
-                    _pillWindow.UpdateStreamingStatus(msg);
-                    break;
-                }
-
-                case "agent_message_chunk":
-                    if (ev.Update.TryGetProperty("content", out var contentEl) &&
-                        contentEl.ValueKind == JsonValueKind.Object &&
-                        contentEl.TryGetProperty("text", out var txtEl) &&
-                        txtEl.ValueKind == JsonValueKind.String)
-                    {
-                        _pillAgentMarkdown.Append(txtEl.GetString());
-                        _pillWindow.UpdateStreamingResponse(new GeminiResponseUpdate(
-                            Markdown: _pillAgentMarkdown.ToString(),
-                            IsThinking: false,
-                            IsStreaming: true,
-                            IsComplete: false,
-                            ErrorMessage: null,
-                            ConversationTitle: _pillAgentTitle));
-                    }
-                    break;
-            }
-        }
     }
 
     private async void HandleAgyPermissionOnUiThread(AgyPermissionRequestEvent ev)
@@ -1226,7 +1931,7 @@ public partial class MainWindow
         _activeAgentPermissionPrompts++;
         UpdateAgentIdleAutoStopState();
 
-        // If permission arrived while user is in Pill Agent mode or Web view, open MainWindow in Agent mode
+        // If permission arrived while user is in Web view or hidden, bring MainWindow into Agent mode
         // so the user immediately sees the interactive frosted Permission Card and can Allow/Deny safely.
         if (_mode == WindowMode.Hidden || _contentView != ContentViewMode.Agent || !_agentUiReady)
         {
@@ -1266,86 +1971,5 @@ public partial class MainWindow
                 @params = ev.Params
             });
         }
-    }
-
-    // =========================================================================
-    // FLOATING PILL AGENT MODE RUNNER
-    // =========================================================================
-
-    private async Task HandlePillAgentPromptAsync(PillSubmissionRequest request)
-    {
-        if (_pillAgentRunning) return;
-        _pillAgentRunning = true;
-        _agentAutoStoppedForIdle = false;
-        _lastPillWasAgent = true;
-        _pillAgentMarkdown.Clear();
-        UpdateAgentIdleAutoStopState();
-
-        try
-        {
-            _pillWindow.UpdateStreamingStatus("Starting Agent...");
-            await _agyService.EnsureInitializedAsync();
-
-            if (request.StartNewChat || string.IsNullOrWhiteSpace(_pillAgentSessionId))
-            {
-                string cwd = AgyAgentService.ResolveDefaultWorkspace(_settings);
-                var sessionRes = await _agyService.NewSessionAsync(cwd);
-                _pillAgentSessionId = _agyService.ActiveSessionId;
-                _pillAgentTitle = null;
-                await ApplySavedAgentPreferencesAsync(_pillAgentSessionId, sessionRes);
-            }
-
-            if (string.IsNullOrWhiteSpace(_pillAgentSessionId))
-            {
-                throw new InvalidOperationException("Failed to create Agent session.");
-            }
-
-            var payloads = request.Attachments.Select(a => new AgentAttachmentPayload(
-                a.FileName,
-                a.MimeType,
-                a.IsImage && a.Data.Length > 0 ? Convert.ToBase64String(a.Data) : null,
-                a.SourcePath)).ToList();
-
-            await _agyService.SendPromptAsync(_pillAgentSessionId, request.Prompt, payloads);
-
-            _pillWindow.UpdateStreamingResponse(new GeminiResponseUpdate(
-                Markdown: _pillAgentMarkdown.ToString(),
-                IsThinking: false,
-                IsStreaming: false,
-                IsComplete: true,
-                ErrorMessage: null,
-                ConversationTitle: _pillAgentTitle));
-        }
-        catch (OperationCanceledException)
-        {
-            _pillWindow.UpdateStreamingResponse(new GeminiResponseUpdate(
-                _pillAgentMarkdown.ToString(), false, false, true));
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Error("HandlePillAgentPromptAsync failed.", ex);
-            _pillWindow.UpdateStreamingResponse(new GeminiResponseUpdate(
-                _pillAgentMarkdown.ToString(), false, false, true, $"Agent error: {ex.Message}"));
-        }
-        finally
-        {
-            _pillAgentRunning = false;
-            UpdateAgentIdleAutoStopState();
-        }
-    }
-
-    private async Task CancelPillAgentTurnAsync()
-    {
-        if (!string.IsNullOrWhiteSpace(_pillAgentSessionId))
-        {
-            await _agyService.CancelSessionAsync(_pillAgentSessionId);
-        }
-    }
-
-    private void ResetPillAgentSession()
-    {
-        _pillAgentSessionId = null;
-        _pillAgentTitle = null;
-        _pillAgentMarkdown.Clear();
     }
 }
