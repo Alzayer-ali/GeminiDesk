@@ -263,13 +263,13 @@ function Setup-ComputerUse {
         }
 
         if (Test-Path $venvPython) {
-            Write-Log "Checking PyQt6 and Pillow in $venvDir..."
-            & $venvPython -c "import PyQt6, PIL" 2>$null
+            Write-Log "Checking PyQt6, Pillow, and pywin32 in $venvDir..."
+            & $venvPython -c "import PyQt6, PIL, win32gui, win32ui, win32clipboard" 2>$null
             if ($LASTEXITCODE -ne 0) {
-                Write-Log "Installing PyQt6 and Pillow..."
+                Write-Log "Installing PyQt6, Pillow, and pywin32..."
                 & $venvPython -m pip install --upgrade --quiet -r $reqPath 2>&1 | Out-Null
             } else {
-                Write-Log "PyQt6 and Pillow are already installed."
+                Write-Log "PyQt6, Pillow, and pywin32 are already installed."
             }
         }
     }
