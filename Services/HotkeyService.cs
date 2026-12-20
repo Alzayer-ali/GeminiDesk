@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
@@ -6,11 +7,12 @@ namespace GeminiDesk.Services;
 
 /// <summary>
 /// Manages global shortcuts for opening/toggling the GeminiDesk Quick Ask Pill:
-/// 1. Primary: Hardware Copilot key (Left Win + Left Shift + F23) via a low-level Win32 keyboard hook.
-/// 2. Secondary (optional): Alt+Shift+Space via Win32 RegisterHotKey.
+/// 1. Primary (customizable, default Alt+Space): Win32 RegisterHotKey.
+/// 2. Optional hardware Copilot key (Left Win + Left Shift + F23) via low-level Win32 keyboard hook.
 /// </summary>
 public sealed class HotkeyService : IDisposable
 {
+    public const string DefaultQuickAskShortcut = "Alt+Space";
     private static readonly IntPtr SuppressionExtraInfo = new(0x47444B48); // "GDKH"
 
     private const int HoldThresholdMs = 320;
@@ -24,8 +26,9 @@ public sealed class HotkeyService : IDisposable
     private IntPtr _keyboardHookHandle = IntPtr.Zero;
 
     private volatile bool _copilotKeyEnabled;
-    private volatile bool _altShiftSpaceEnabled;
-    private bool _altShiftSpaceRegistered;
+    private volatile bool _customShortcutEnabled;
+    private bool _customShortcutRegistered;
+    private string _activeShortcutDisplay = DefaultQuickAskShortcut;
 
     private bool _lWinDown;
     private bool _rWinDown;
@@ -38,8 +41,9 @@ public sealed class HotkeyService : IDisposable
     private volatile bool _disposed;
 
     public bool IsCopilotKeyActive => _keyboardHookHandle != IntPtr.Zero;
-    public bool IsAltShiftSpaceRegistered => _altShiftSpaceRegistered;
-    public string? LastAltShiftSpaceWarning { get; private set; }
+    public bool IsCustomShortcutRegistered => _customShortcutRegistered;
+    public string ActiveShortcutDisplay => _activeShortcutDisplay;
+    public string? LastCustomShortcutWarning { get; private set; }
 
     /// <summary>
     /// Raised on the WPF UI thread on a quick tap of the Copilot key or Alt+Shift+Space.
@@ -82,7 +86,7 @@ public sealed class HotkeyService : IDisposable
     /// Attaches to the WPF window's HWND and activates enabled shortcuts.
     /// Must be called on the WPF UI thread after the window handle is created (e.g., SourceInitialized).
     /// </summary>
-    public void Attach(IntPtr hwnd, bool enableCopilotKey, bool enableAltShiftSpace)
+    public void Attach(IntPtr hwnd, bool enableCopilotKey, bool enableCustomShortcut, string? customShortcut)
     {
         if (hwnd == IntPtr.Zero)
             throw new ArgumentException("Window handle must be non-zero.", nameof(hwnd));
@@ -92,7 +96,7 @@ public sealed class HotkeyService : IDisposable
         _hwndSource?.AddHook(WndProcHook);
 
         SetCopilotKeyEnabled(enableCopilotKey);
-        SetAltShiftSpaceEnabled(enableAltShiftSpace);
+        SetCustomShortcut(enableCustomShortcut, customShortcut);
     }
 
     public void SetCopilotKeyEnabled(bool enabled)
@@ -109,40 +113,131 @@ public sealed class HotkeyService : IDisposable
         }
     }
 
-    public (bool Success, string? Warning) SetAltShiftSpaceEnabled(bool enabled)
+    public (bool Success, string? Warning) SetCustomShortcut(bool enabled, string? shortcut)
     {
-        _altShiftSpaceEnabled = enabled;
-        LastAltShiftSpaceWarning = null;
+        _customShortcutEnabled = enabled;
+        LastCustomShortcutWarning = null;
 
         if (_hwnd == IntPtr.Zero)
             return (false, "Window handle not yet attached.");
 
+        if (_customShortcutRegistered)
+        {
+            NativeMethods.UnregisterGlobalHotkey(_hwnd);
+            _customShortcutRegistered = false;
+        }
+
+        string effective = string.IsNullOrWhiteSpace(shortcut) ? DefaultQuickAskShortcut : shortcut.Trim();
+        if (!TryParseShortcut(effective, out uint mods, out uint vk, out string normalized))
+        {
+            effective = DefaultQuickAskShortcut;
+            TryParseShortcut(effective, out mods, out vk, out normalized);
+        }
+
+        _activeShortcutDisplay = normalized;
+
         if (!enabled)
         {
-            if (_altShiftSpaceRegistered)
-            {
-                NativeMethods.UnregisterAltShiftSpaceHotkey(_hwnd);
-                _altShiftSpaceRegistered = false;
-                AppLogger.Info("Unregistered secondary hotkey Alt+Shift+Space.");
-            }
+            AppLogger.Info($"Unregistered custom Quick Ask shortcut ({normalized}).");
             return (true, null);
         }
 
-        if (_altShiftSpaceRegistered)
-            return (true, null);
-
-        var (success, _, errorMessage) = NativeMethods.RegisterAltShiftSpaceHotkey(_hwnd);
-        _altShiftSpaceRegistered = success;
+        var (success, _, errorMessage) = NativeMethods.RegisterGlobalHotkey(_hwnd, mods, vk, normalized);
+        _customShortcutRegistered = success;
 
         if (success)
         {
-            AppLogger.Info("Registered secondary hotkey Alt+Shift+Space.");
+            AppLogger.Info($"Registered Quick Ask shortcut: {normalized}.");
             return (true, null);
         }
 
-        LastAltShiftSpaceWarning = errorMessage;
-        AppLogger.Warn($"Secondary hotkey Alt+Shift+Space not registered: {errorMessage}");
+        LastCustomShortcutWarning = errorMessage;
+        AppLogger.Warn($"Quick Ask shortcut '{normalized}' not registered: {errorMessage}");
         return (false, errorMessage);
+    }
+
+    public static bool TryParseShortcut(string? raw, out uint modifiers, out uint virtualKey, out string normalized)
+    {
+        modifiers = 0;
+        virtualKey = 0;
+        normalized = DefaultQuickAskShortcut;
+
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        var parts = raw.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length < 2)
+            return false;
+
+        Key mainKey = Key.None;
+        foreach (string part in parts)
+        {
+            switch (part.ToUpperInvariant())
+            {
+                case "CTRL":
+                case "CONTROL":
+                    modifiers |= NativeMethods.MOD_CONTROL;
+                    break;
+                case "ALT":
+                    modifiers |= NativeMethods.MOD_ALT;
+                    break;
+                case "SHIFT":
+                    modifiers |= NativeMethods.MOD_SHIFT;
+                    break;
+                case "WIN":
+                case "WINDOWS":
+                    modifiers |= NativeMethods.MOD_WIN;
+                    break;
+                default:
+                    if (!TryParseKeyToken(part, out mainKey))
+                        return false;
+                    break;
+            }
+        }
+
+        if (modifiers == 0 || mainKey == Key.None)
+            return false;
+
+        int vk = KeyInterop.VirtualKeyFromKey(mainKey);
+        if (vk <= 0)
+            return false;
+
+        virtualKey = (uint)vk;
+        normalized = FormatShortcut(modifiers, mainKey);
+        return true;
+    }
+
+    public static string FormatShortcut(uint modifiers, Key key)
+    {
+        var tokens = new List<string>(5);
+        if ((modifiers & NativeMethods.MOD_CONTROL) != 0) tokens.Add("Ctrl");
+        if ((modifiers & NativeMethods.MOD_ALT) != 0) tokens.Add("Alt");
+        if ((modifiers & NativeMethods.MOD_SHIFT) != 0) tokens.Add("Shift");
+        if ((modifiers & NativeMethods.MOD_WIN) != 0) tokens.Add("Win");
+        tokens.Add(FormatKeyToken(key));
+        return string.Join("+", tokens);
+    }
+
+    public static bool IsModifierKey(Key key) =>
+        key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.System;
+
+    private static bool TryParseKeyToken(string token, out Key key)
+    {
+        if (token.Length == 1 && char.IsDigit(token[0]))
+        {
+            return Enum.TryParse("D" + token, ignoreCase: true, out key);
+        }
+
+        return Enum.TryParse(token, ignoreCase: true, out key) && !IsModifierKey(key);
+    }
+
+    private static string FormatKeyToken(Key key)
+    {
+        string name = key.ToString();
+        if (name.Length == 2 && name[0] == 'D' && char.IsDigit(name[1]))
+            return name[1].ToString();
+        return name;
     }
 
     private void InstallKeyboardHook()
@@ -291,10 +386,10 @@ public sealed class HotkeyService : IDisposable
     {
         if (msg == NativeMethods.WM_HOTKEY &&
             wParam.ToInt32() == NativeMethods.HOTKEY_ID_ALT_SHIFT_SPACE &&
-            _altShiftSpaceEnabled)
+            _customShortcutEnabled)
         {
             handled = true;
-            RaiseTriggeredAsync("Alt+Shift+Space");
+            RaiseTriggeredAsync(_activeShortcutDisplay);
         }
 
         return IntPtr.Zero;
@@ -329,10 +424,10 @@ public sealed class HotkeyService : IDisposable
 
         UninstallKeyboardHook();
 
-        if (_hwnd != IntPtr.Zero && _altShiftSpaceRegistered)
+        if (_hwnd != IntPtr.Zero && _customShortcutRegistered)
         {
-            NativeMethods.UnregisterAltShiftSpaceHotkey(_hwnd);
-            _altShiftSpaceRegistered = false;
+            NativeMethods.UnregisterGlobalHotkey(_hwnd);
+            _customShortcutRegistered = false;
         }
 
         if (_hwndSource is not null)

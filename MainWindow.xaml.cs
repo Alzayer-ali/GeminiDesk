@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         _hotkeyService = new HotkeyService(Dispatcher);
         _cssManager = new CssManager(Dispatcher);
         _geminiBridge = new GeminiBridge();
-        _trayService = new TrayService(_settings.EnableCopilotKey, _settings.EnableAltShiftSpace);
+        _trayService = new TrayService(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _settings.QuickAskShortcut);
         _pillWindow = new PillWindow(_settings);
         _agyService = new AgyAgentService();
 
@@ -134,6 +134,57 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(SwitchToPillMode);
         };
 
+        _trayService.CustomShortcutToggled += enabled =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                _settings.EnableCustomShortcut = enabled;
+                _settings.Save();
+                var (success, warning) = _hotkeyService.SetCustomShortcut(enabled, _settings.QuickAskShortcut);
+                _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
+                if (enabled && !success && !string.IsNullOrEmpty(warning))
+                {
+                    _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
+                }
+                else
+                {
+                    ShowStatusToast(enabled
+                        ? $"{_hotkeyService.ActiveShortcutDisplay} enabled"
+                        : $"{_hotkeyService.ActiveShortcutDisplay} disabled");
+                }
+            });
+        };
+
+        _trayService.ChangeShortcutRequested += () =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                // Temporarily unregister current hotkey while recording so user can re-press it cleanly.
+                _hotkeyService.SetCustomShortcut(false, _settings.QuickAskShortcut);
+
+                var dlg = new ShortcutPickerDialog(_settings.QuickAskShortcut);
+                bool? result = dlg.ShowDialog();
+                if (result == true && !string.IsNullOrWhiteSpace(dlg.SelectedShortcut))
+                {
+                    _settings.QuickAskShortcut = dlg.SelectedShortcut;
+                    _settings.EnableCustomShortcut = true;
+                    _settings.Save();
+                }
+
+                var (success, warning) = _hotkeyService.SetCustomShortcut(_settings.EnableCustomShortcut, _settings.QuickAskShortcut);
+                _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
+
+                if (_settings.EnableCustomShortcut && !success && !string.IsNullOrEmpty(warning))
+                {
+                    _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
+                }
+                else if (result == true)
+                {
+                    ShowStatusToast($"Quick Ask shortcut set to {_hotkeyService.ActiveShortcutDisplay}");
+                }
+            });
+        };
+
         _trayService.CopilotKeyToggled += enabled =>
         {
             Dispatcher.BeginInvoke(() =>
@@ -142,24 +193,6 @@ public partial class MainWindow : Window
                 _settings.Save();
                 _hotkeyService.SetCopilotKeyEnabled(enabled);
                 ShowStatusToast(enabled ? "Copilot key enabled" : "Copilot key disabled");
-            });
-        };
-
-        _trayService.AltShiftSpaceToggled += enabled =>
-        {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _settings.EnableAltShiftSpace = enabled;
-                _settings.Save();
-                var (success, warning) = _hotkeyService.SetAltShiftSpaceEnabled(enabled);
-                if (enabled && !success && !string.IsNullOrEmpty(warning))
-                {
-                    _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
-                }
-                else
-                {
-                    ShowStatusToast(enabled ? "Alt+Shift+Space enabled" : "Alt+Shift+Space disabled");
-                }
             });
         };
 
@@ -261,11 +294,12 @@ public partial class MainWindow : Window
         _hwndSource?.AddHook(WindowProc);
         ApplyDwmFrame();
 
-        _hotkeyService.Attach(_hwnd, _settings.EnableCopilotKey, _settings.EnableAltShiftSpace);
+        _hotkeyService.Attach(_hwnd, _settings.EnableCopilotKey, _settings.EnableCustomShortcut, _settings.QuickAskShortcut);
+        _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
 
-        if (_settings.EnableAltShiftSpace && !_hotkeyService.IsAltShiftSpaceRegistered)
+        if (_settings.EnableCustomShortcut && !_hotkeyService.IsCustomShortcutRegistered)
         {
-            AppLogger.Warn($"Fallback Alt+Shift+Space unavailable on startup (Copilot key active={_hotkeyService.IsCopilotKeyActive}): {_hotkeyService.LastAltShiftSpaceWarning}");
+            AppLogger.Warn($"Quick Ask shortcut '{_hotkeyService.ActiveShortcutDisplay}' unavailable on startup (Copilot key active={_hotkeyService.IsCopilotKeyActive}): {_hotkeyService.LastCustomShortcutWarning}");
         }
     }
 

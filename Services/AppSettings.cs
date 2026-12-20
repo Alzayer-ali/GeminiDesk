@@ -12,7 +12,8 @@ public sealed class AppSettings
     };
 
     public bool EnableCopilotKey { get; set; } = true;
-    public bool EnableAltShiftSpace { get; set; } = true;
+    public bool EnableCustomShortcut { get; set; } = true;
+    public string QuickAskShortcut { get; set; } = "Alt+Space";
 
     public double FullWidth { get; set; } = 1280;
     public double FullHeight { get; set; } = 860;

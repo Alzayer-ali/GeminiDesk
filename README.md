@@ -28,7 +28,7 @@ Download the installer for your Windows architecture from the [**Latest Release*
 ## Features
 
 - **Native Windows Performance**: Built with C# / .NET 8 WPF + WebView2 with native `win-arm64` and `win-x64` binaries.
-- **Quick Ask Pill**: Summon a floating quick-ask bar from anywhere using the **Copilot key** or **`Alt+Shift+Space`**, with instant screenshot capture and file attachments.
+- **Quick Ask Pill**: Summon a floating quick-ask bar from anywhere using **`Alt+Space`** (fully customizable from the tray menu → *Change Quick Ask Shortcut...*) or the hardware **Copilot key**, with instant screenshot capture and file attachments.
 - **Antigravity Agent Mode (`Ctrl+Shift+A`)**: Seamless local coding & desktop agent powered by the Google Antigravity CLI (`agy`), with lazy on-demand startup and automatic idle shutdown to save RAM.
 - **System Tray & Autostart**: Lives quietly in the Windows system tray, supports optional Start with Windows, and includes built-in update notifications from GitHub Releases.
 - **RTL/LTR & Custom CSS**: Built-in Direction Switcher (`Alt+Shift+Left/Right/Down` and right-click **Page Direction** menu) and live-editable `custom.css` stored in `%LocalAppData%\GeminiDesk\custom.css`.
@@ -56,7 +56,7 @@ Both skills are bundled with GeminiDesk and configured automatically during inst
 
 | Shortcut | Action |
 |---|---|
-| `Copilot Key` or `Alt+Shift+Space` | Open Quick Ask Pill |
+| `Alt+Space` (customizable) or `Copilot Key` | Open Quick Ask Pill (change via Tray → *Change Quick Ask Shortcut...*) |
 | `Ctrl+Shift+A` | Toggle between Gemini Web and Agent Mode |
 | `Alt+Shift+Left` / `Right` / `Down` | Switch page direction (RTL / LTR / Reset) |
 | `Esc` | Dismiss Pill / Mini window to tray |
@@ -95,3 +95,5 @@ Uninstalling GeminiDesk removes the application and its Windows Startup entry, a
 ## License
 
 Released under the [MIT License](LICENSE).
+
+> **Disclaimer:** GeminiDesk is an independent, unofficial open-source project and is not affiliated with, endorsed by, or sponsored by Google.

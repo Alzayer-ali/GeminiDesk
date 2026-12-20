@@ -11,8 +11,10 @@ public sealed class TrayService : IDisposable
 {
     private readonly WinForms.NotifyIcon _notifyIcon;
     private readonly WinForms.ContextMenuStrip _menu;
+    private readonly WinForms.ToolStripMenuItem _quickAskItem;
+    private readonly WinForms.ToolStripMenuItem _customShortcutItem;
+    private readonly WinForms.ToolStripMenuItem _changeShortcutItem;
     private readonly WinForms.ToolStripMenuItem _copilotKeyItem;
-    private readonly WinForms.ToolStripMenuItem _altShiftSpaceItem;
     private readonly WinForms.ToolStripMenuItem _autostartItem;
     private readonly Drawing.Font _boldFont;
     private readonly Drawing.Icon? _ownedIcon;
@@ -21,8 +23,9 @@ public sealed class TrayService : IDisposable
     public event Action? OpenFullWindowRequested;
     public event Action? OpenAgentModeRequested;
     public event Action? QuickAskPillRequested;
+    public event Action<bool>? CustomShortcutToggled;
+    public event Action? ChangeShortcutRequested;
     public event Action<bool>? CopilotKeyToggled;
-    public event Action<bool>? AltShiftSpaceToggled;
     public event Action? EditCssRequested;
     public event Action? ReloadCssRequested;
     public event Action? OpenChromeExtensionFolderRequested;
@@ -30,8 +33,12 @@ public sealed class TrayService : IDisposable
     public event Action? CheckForUpdatesRequested;
     public event Action? QuitRequested;
 
-    public TrayService(bool copilotKeyEnabled = true, bool altShiftSpaceEnabled = true)
+    public TrayService(bool copilotKeyEnabled = true, bool customShortcutEnabled = true, string customShortcut = HotkeyService.DefaultQuickAskShortcut)
     {
+        string displayShortcut = string.IsNullOrWhiteSpace(customShortcut)
+            ? HotkeyService.DefaultQuickAskShortcut
+            : customShortcut;
+
         _menu = new WinForms.ContextMenuStrip();
 
         var openFullItem = new WinForms.ToolStripMenuItem("Open Full Window");
@@ -42,22 +49,25 @@ public sealed class TrayService : IDisposable
         var openAgentItem = new WinForms.ToolStripMenuItem("Open Agent Mode (Ctrl+Shift+A)");
         openAgentItem.Click += (_, _) => OpenAgentModeRequested?.Invoke();
 
-        var quickAskItem = new WinForms.ToolStripMenuItem("Quick Ask Pill (Copilot key)");
-        quickAskItem.Click += (_, _) => QuickAskPillRequested?.Invoke();
+        _quickAskItem = new WinForms.ToolStripMenuItem($"Quick Ask Pill ({displayShortcut})");
+        _quickAskItem.Click += (_, _) => QuickAskPillRequested?.Invoke();
 
-        _copilotKeyItem = new WinForms.ToolStripMenuItem("Shortcut: Copilot Key")
+        _customShortcutItem = new WinForms.ToolStripMenuItem($"Shortcut: {displayShortcut}")
+        {
+            CheckOnClick = true,
+            Checked = customShortcutEnabled
+        };
+        _customShortcutItem.Click += (_, _) => CustomShortcutToggled?.Invoke(_customShortcutItem.Checked);
+
+        _changeShortcutItem = new WinForms.ToolStripMenuItem("Change Quick Ask Shortcut...");
+        _changeShortcutItem.Click += (_, _) => ChangeShortcutRequested?.Invoke();
+
+        _copilotKeyItem = new WinForms.ToolStripMenuItem("Also allow Copilot Key")
         {
             CheckOnClick = true,
             Checked = copilotKeyEnabled
         };
         _copilotKeyItem.Click += (_, _) => CopilotKeyToggled?.Invoke(_copilotKeyItem.Checked);
-
-        _altShiftSpaceItem = new WinForms.ToolStripMenuItem("Also allow Alt+Shift+Space")
-        {
-            CheckOnClick = true,
-            Checked = altShiftSpaceEnabled
-        };
-        _altShiftSpaceItem.Click += (_, _) => AltShiftSpaceToggled?.Invoke(_altShiftSpaceItem.Checked);
 
         var editCssItem = new WinForms.ToolStripMenuItem("Edit custom.css");
         editCssItem.Click += (_, _) => EditCssRequested?.Invoke();
@@ -87,10 +97,11 @@ public sealed class TrayService : IDisposable
 
         _menu.Items.Add(openFullItem);
         _menu.Items.Add(openAgentItem);
-        _menu.Items.Add(quickAskItem);
+        _menu.Items.Add(_quickAskItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
+        _menu.Items.Add(_customShortcutItem);
+        _menu.Items.Add(_changeShortcutItem);
         _menu.Items.Add(_copilotKeyItem);
-        _menu.Items.Add(_altShiftSpaceItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(editCssItem);
         _menu.Items.Add(reloadCssItem);
@@ -110,7 +121,7 @@ public sealed class TrayService : IDisposable
 
         _notifyIcon = new WinForms.NotifyIcon
         {
-            Text = "GeminiDesk — Quick Ask (Copilot key)",
+            Text = $"GeminiDesk — Quick Ask ({displayShortcut})",
             Icon = _ownedIcon ?? Drawing.SystemIcons.Application,
             ContextMenuStrip = _menu,
             Visible = true
@@ -125,11 +136,18 @@ public sealed class TrayService : IDisposable
         };
     }
 
-    public void UpdateShortcutCheckStates(bool copilotKeyEnabled, bool altShiftSpaceEnabled)
+    public void UpdateShortcutState(bool copilotKeyEnabled, bool customShortcutEnabled, string customShortcut)
     {
         if (_disposed) return;
+        string display = string.IsNullOrWhiteSpace(customShortcut)
+            ? HotkeyService.DefaultQuickAskShortcut
+            : customShortcut;
         _copilotKeyItem.Checked = copilotKeyEnabled;
-        _altShiftSpaceItem.Checked = altShiftSpaceEnabled;
+        _customShortcutItem.Checked = customShortcutEnabled;
+        _customShortcutItem.Text = $"Shortcut: {display}";
+        _quickAskItem.Text = $"Quick Ask Pill ({display})";
+        string tooltip = $"GeminiDesk — Quick Ask ({display})";
+        _notifyIcon.Text = tooltip.Length <= 63 ? tooltip : "GeminiDesk — Quick Ask";
     }
 
     public void ShowBalloon(string title, string text, bool isWarning = false)

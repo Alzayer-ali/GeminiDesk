@@ -353,28 +353,31 @@ public static class NativeMethods
     }
 
     /// <summary>
-    /// Registers the fallback Alt+Shift+Space global hotkey gracefully without throwing on conflicts.
+    /// Registers a global hotkey gracefully without throwing on conflicts.
     /// </summary>
-    public static (bool Success, int Win32Error, string? ErrorMessage) RegisterAltShiftSpaceHotkey(
+    public static (bool Success, int Win32Error, string? ErrorMessage) RegisterGlobalHotkey(
         IntPtr hwnd,
+        uint modifiers,
+        uint virtualKey,
+        string displayName,
         int hotkeyId = HOTKEY_ID_ALT_SHIFT_SPACE)
     {
         if (hwnd == IntPtr.Zero)
             return (false, 0, "Window handle is not initialized.");
 
-        bool ok = RegisterHotKey(hwnd, hotkeyId, MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, VK_SPACE);
+        bool ok = RegisterHotKey(hwnd, hotkeyId, modifiers | MOD_NOREPEAT, virtualKey);
         if (ok)
             return (true, 0, null);
 
         int err = Marshal.GetLastWin32Error();
         string message = err == ERROR_HOTKEY_ALREADY_REGISTERED
-            ? "Alt+Shift+Space is currently held by another application (such as the official Google Gemini app)."
-            : $"Failed to register Alt+Shift+Space (Win32 error {err}).";
+            ? $"{displayName} is currently held by another application. You can pick another shortcut from the tray menu."
+            : $"Failed to register {displayName} (Win32 error {err}).";
 
         return (false, err, message);
     }
 
-    public static void UnregisterAltShiftSpaceHotkey(IntPtr hwnd, int hotkeyId = HOTKEY_ID_ALT_SHIFT_SPACE)
+    public static void UnregisterGlobalHotkey(IntPtr hwnd, int hotkeyId = HOTKEY_ID_ALT_SHIFT_SPACE)
     {
         if (hwnd == IntPtr.Zero) return;
         UnregisterHotKey(hwnd, hotkeyId);
