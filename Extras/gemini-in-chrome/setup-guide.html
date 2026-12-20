@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GeminiDesk — Setup Gemini-in-Chrome Extension</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --card: #131722;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f3f5f8;
+      --muted: #9aa3b2;
+      --accent: #60a5fa;
+      --accent-2: #a78bfa;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      background: radial-gradient(circle at 20% 0%, rgba(96, 165, 250, 0.14), transparent 45%),
+                  radial-gradient(circle at 80% 100%, rgba(167, 139, 250, 0.12), transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 600px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 30px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(96, 165, 250, 0.12);
+      border: 1px solid rgba(96, 165, 250, 0.25);
+      border-radius: 999px;
+      padding: 4px 12px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .step {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+    }
+    .num {
+      flex: 0 0 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #08101d;
+      font-weight: 700;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      margin-top: 1px;
+    }
+    .step-body { flex: 1; }
+    .step-title {
+      font-weight: 600;
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+    .step-desc {
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 12.5px;
+      color: #e2e8f0;
+    }
+    .path-box {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .path-input {
+      flex: 1;
+      background: #0a0d14;
+      border: 1px solid var(--border);
+      color: #dbeafe;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+      white-space: nowrap;
+      transition: opacity 0.15s ease;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn.secondary {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text);
+    }
+    .btn.copied {
+      background: #059669;
+    }
+    .footer {
+      margin-top: 20px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">One-time 20-second setup</span>
+    <h1>Finish setting up Gemini-in-Chrome</h1>
+    <p class="subtitle">
+      Google Chrome requires you to load local extensions once. Your pairing token and MCP server are already configured automatically.
+    </p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <div class="step-body">
+          <div class="step-title">Switch to the <code>chrome://extensions</code> tab</div>
+          <div class="step-desc">
+            We opened it for you in Chrome — or copy and paste it into the address bar:
+            <div class="path-box">
+              <input class="path-input" id="chromeUrl" value="chrome://extensions" readonly />
+              <button class="btn secondary" data-copy="chromeUrl">Copy URL</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="num">2</div>
+        <div class="step-body">
+          <div class="step-title">Turn ON <strong>Developer mode</strong></div>
+          <div class="step-desc">Toggle the switch in the top-right corner of the Chrome Extensions page.</div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="num">3</div>
+        <div class="step-body">
+          <div class="step-title">Drag &amp; drop the <code>extension</code> folder into Chrome</div>
+          <div class="step-desc">
+            Drag the highlighted <code>extension</code> folder from the Explorer window directly onto the Chrome Extensions page — or click <strong>Load unpacked</strong> and paste this path:
+            <div class="path-box">
+              <input class="path-input" id="extPath" value="" readonly />
+              <button class="btn" data-copy="extPath">Copy Folder Path</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <span>Once added, use <code>/Gemini-in-chrome</code> in GeminiDesk Agent Mode.</span>
+      <span style="color: var(--ok);">✓ Paired &amp; ready</span>
+    </div>
+  </main>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const extPath = params.get('path') || '';
+    document.getElementById('extPath').value = extPath || '%LocalAppData%\\Programs\\GeminiDesk\\Extras\\gemini-in-chrome\\extension';
+
+    document.querySelectorAll('[data-copy]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const input = document.getElementById(btn.getAttribute('data-copy'));
+        try {
+          await navigator.clipboard.writeText(input.value);
+        } catch {
+          input.select();
+          document.execCommand('copy');
+        }
+        const orig = btn.textContent;
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('copied');
+        }, 1600);
+      });
+    });
+  </script>
+</body>
+</html>

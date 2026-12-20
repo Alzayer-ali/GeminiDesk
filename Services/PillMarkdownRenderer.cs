@@ -41,7 +41,7 @@ public static partial class PillMarkdownRenderer
     [GeneratedRegex(@"^(\s*)(\d+)\.\s+(.+)$")]
     private static partial Regex NumberedRegex();
 
-    [GeneratedRegex(@"(`[^`\r\n]+`|\$\$[^$\r\n]+\$\$|\$(?!\s)[^$\r\n]+(?<!\s)\$|\*\*[^*\r\n]+\*\*|__[^_\r\n]+__|\*[^*\r\n]+\*|\[[^\]]+\]\(https?://[^\s)]+\))")]
+    [GeneratedRegex(@"(\[[^\]]+\]\((?:https?|file)://[^\s)]+\)|`[^`\r\n]+`|\$\$[^$\r\n]+\$\$|\$(?!\s)(?!\d+(?:[.,]\d+)?\s+[^$+\-*/=^_\\{}]+\$)[^$\r\n]+(?<!\s)\$|\*\*[^*\r\n]+\*\*|__[^_\r\n]+__|\*[^*\r\n]+\*)")]
     private static partial Regex InlineTokenRegex();
 
     private static SolidColorBrush Freeze(Color c)
@@ -445,9 +445,12 @@ public static partial class PillMarkdownRenderer
                 int mid = tok.IndexOf("](", StringComparison.Ordinal);
                 if (mid > 1)
                 {
-                    string label = tok[1..mid];
+                    string label = tok[1..mid].Trim('`');
                     string url = tok[(mid + 2)..^1];
-                    if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+                    if (Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+                        (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                         uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+                         uri.Scheme.Equals(Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase)))
                     {
                         var link = new Hyperlink(new Run(label))
                         {
@@ -459,7 +462,8 @@ public static partial class PillMarkdownRenderer
                         {
                             try
                             {
-                                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+                                string target = e.Uri.IsFile ? e.Uri.LocalPath : e.Uri.AbsoluteUri;
+                                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                             }
                             catch
                             {

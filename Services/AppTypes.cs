@@ -28,6 +28,8 @@ public static class AppPaths
 
     public static string BundledCssPath { get; } = Path.Combine(AppContext.BaseDirectory, "custom.css");
 
+    public static string AgentUiDirectory { get; } = Path.Combine(AppContext.BaseDirectory, "AgentUI");
+
     public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "app.ico");
 
     public static void EnsureDirectories()

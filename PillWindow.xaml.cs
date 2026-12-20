@@ -77,6 +77,7 @@ public partial class PillWindow : Window
     private string _lastRenderedMarkdown = string.Empty;
     private string? _liveConversationTitle;
     private string? _fallbackTitle;
+    private int _voiceBannerVersion;
     private ResponseTurnUi? _activeTurn;
 
     public bool IsCapturingScreen => _isCapturingScreen;
@@ -588,6 +589,7 @@ public partial class PillWindow : Window
 
     public void BeginVoiceListening()
     {
+        _voiceBannerVersion++;
         ShowAndFocus();
         PromptTextBox.Clear();
         VoiceStatusLabel.Text = "Listening... release Copilot key to send";
@@ -644,12 +646,15 @@ public partial class PillWindow : Window
 
     public async void EndVoiceListeningWithoutSend(string? notice = null)
     {
+        int version = ++_voiceBannerVersion;
         if (!string.IsNullOrWhiteSpace(notice))
         {
             VoicePulseDot.BeginAnimation(OpacityProperty, null);
             VoicePulseDot.Opacity = 0.6;
             VoiceStatusLabel.Text = notice;
             await Task.Delay(1400);
+            if (_voiceBannerVersion != version)
+                return;
         }
 
         StopVoiceBanner();

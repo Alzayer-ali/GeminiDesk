@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antigravity Browser</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="Antigravity" class="brand-logo" />
+        <div>
+          <h1>Antigravity Browser</h1>
+          <div class="conn-row">
+            <span class="dot" id="connDot"></span>
+            <span id="connText">Checking connection...</span>
+          </div>
+        </div>
+      </div>
+      <button class="icon-btn" id="reconnectBtn" title="Reconnect to Antigravity MCP">↻</button>
+    </header>
+
+    <section class="card master-card">
+      <div>
+        <div class="card-title">Agent Control</div>
+        <div class="card-sub" id="masterSub">Antigravity can automate all tabs</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="enabledToggle" checked />
+        <span class="slider"></span>
+      </label>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Animation &amp; Speed</div>
+      <div class="segmented" id="speedGroup">
+        <button data-speed="smooth" class="seg-btn active">Smooth</button>
+        <button data-speed="turbo" class="seg-btn">Turbo</button>
+        <button data-speed="minimal" class="seg-btn">Minimal</button>
+      </div>
+
+      <div class="visual-toggles">
+        <label class="mini-check">
+          <input type="checkbox" id="showBorder" checked />
+          <span>Edge Glow</span>
+        </label>
+        <label class="mini-check">
+          <input type="checkbox" id="showCursor" checked />
+          <span>Cursor</span>
+        </label>
+        <label class="mini-check">
+          <input type="checkbox" id="showBottomBar" checked />
+          <span>Control Bar</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Protected Domains (Blocklist)</div>
+      <div class="input-row">
+        <input type="text" id="domainInput" placeholder="e.g. bank.com" />
+        <button id="addDomainBtn" class="add-btn">Block</button>
+      </div>
+      <div class="chips" id="domainChips"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <span class="section-label">Recent Activity</span>
+        <button class="link-btn" id="clearLogBtn">Clear</button>
+      </div>
+      <div class="log-list" id="logList">
+        <div class="empty">No activity yet</div>
+      </div>
+    </section>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

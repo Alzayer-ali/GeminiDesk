@@ -1,0 +1,15 @@
+{
+  "name": "antigravity-browser-mcp",
+  "version": "1.0.0",
+  "description": "Fast, secure local MCP server bridging Antigravity with the custom Antigravity Browser Chrome extension",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "ws": "^8.18.2",
+    "zod": "^3.25.0"
+  }
+}

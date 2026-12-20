@@ -23,6 +23,12 @@ public partial class MainWindow : Window
         Full
     }
 
+    private enum ContentViewMode
+    {
+        Web,
+        Agent
+    }
+
     // BGR format for DWMWA_BORDER_COLOR
     private const uint ChromeBorderColorBgr = 0x001B1716; // #16171B
 
@@ -33,12 +39,15 @@ public partial class MainWindow : Window
     private readonly GeminiBridge _geminiBridge;
     private readonly TrayService _trayService;
     private readonly PillWindow _pillWindow;
+    private readonly AgyAgentService _agyService;
     private readonly TaskCompletionSource<bool> _webViewReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherTimer _statusToastTimer;
 
+    private CoreWebView2Environment? _sharedWebViewEnv;
     private IntPtr _hwnd = IntPtr.Zero;
     private HwndSource? _hwndSource;
     private WindowMode _mode = WindowMode.Hidden;
+    private ContentViewMode _contentView = ContentViewMode.Web;
     private bool _isTransitioning;
     private bool _webViewInitStarted;
     private bool _isSending;
@@ -46,6 +55,7 @@ public partial class MainWindow : Window
     private bool _isNavigating;
     private bool _isVoiceHolding;
     private bool _voiceBackgroundWake;
+    private bool _voiceForcedGeminiVisible;
     private bool _disposed;
     private CancellationTokenSource? _pillStreamCts;
     private CancellationTokenSource? _voicePollCts;
@@ -61,6 +71,7 @@ public partial class MainWindow : Window
         _geminiBridge = new GeminiBridge();
         _trayService = new TrayService(_settings.EnableCopilotKey, _settings.EnableAltShiftSpace);
         _pillWindow = new PillWindow(_settings);
+        _agyService = new AgyAgentService();
 
         _statusToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         _statusToastTimer.Tick += (_, _) =>
@@ -90,9 +101,14 @@ public partial class MainWindow : Window
         {
             CancelPillStreamPolling();
             SwitchToFullMode(forceMaximize: true);
+            if (_contentView != ContentViewMode.Web)
+            {
+                _ = SwitchContentViewAsync(ContentViewMode.Web);
+            }
         };
         _pillWindow.StopGenerationRequested += OnPillStopGenerationRequested;
         _pillWindow.NewChatRequested += OnPillNewChatRequested;
+        WireAgentService();
 
         _cssManager.CssReloaded += _ =>
         {
@@ -102,6 +118,15 @@ public partial class MainWindow : Window
         _trayService.OpenFullWindowRequested += () =>
         {
             Dispatcher.BeginInvoke(() => SwitchToFullMode());
+        };
+
+        _trayService.OpenAgentModeRequested += () =>
+        {
+            Dispatcher.BeginInvoke(async () =>
+            {
+                SwitchToFullMode();
+                await SwitchContentViewAsync(ContentViewMode.Agent);
+            });
         };
 
         _trayService.QuickAskPillRequested += () =>
@@ -146,6 +171,46 @@ public partial class MainWindow : Window
         _trayService.ReloadCssRequested += () =>
         {
             Dispatcher.BeginInvoke(async () => await ReloadCssWithFeedbackAsync());
+        };
+
+        _trayService.OpenChromeExtensionFolderRequested += () =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                string scriptPath = Path.Combine(AppContext.BaseDirectory, "Extras", "gemini-in-chrome", "open-extension-setup.ps1");
+                string extDir = Path.Combine(AppContext.BaseDirectory, "Extras", "gemini-in-chrome", "extension");
+                if (File.Exists(scriptPath))
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "powershell.exe",
+                            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"",
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Warn($"Failed to launch Chrome setup guide: {ex.Message}");
+                        if (Directory.Exists(extDir)) UpdateService.OpenUrl(extDir);
+                    }
+                }
+                else if (Directory.Exists(extDir))
+                {
+                    UpdateService.OpenUrl(extDir);
+                }
+                else
+                {
+                    ShowStatusToast("Gemini-in-Chrome extension folder not found");
+                }
+            });
+        };
+
+        _trayService.CheckForUpdatesRequested += () =>
+        {
+            Dispatcher.BeginInvoke(async () => await CheckForUpdatesAsync(interactive: true));
         };
 
         _trayService.QuitRequested += () =>
@@ -260,6 +325,7 @@ public partial class MainWindow : Window
             }
 
             await InitializeWebViewAsync();
+            _ = ScheduleSilentUpdateCheckAsync();
         }
         catch (Exception ex)
         {
@@ -278,13 +344,15 @@ public partial class MainWindow : Window
 
             var envOptions = new CoreWebView2EnvironmentOptions
             {
-                AreBrowserExtensionsEnabled = true
+                AreBrowserExtensionsEnabled = true,
+                AdditionalBrowserArguments = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
             };
 
             var env = await CoreWebView2Environment.CreateAsync(
                 browserExecutableFolder: null,
                 userDataFolder: AppPaths.WebView2UserDataFolder,
                 options: envOptions);
+            _sharedWebViewEnv = env;
 
             await GeminiWebView.EnsureCoreWebView2Async(env);
 
@@ -301,6 +369,7 @@ public partial class MainWindow : Window
             core.PermissionRequested += CoreWebView2_PermissionRequested;
             core.ProcessFailed += CoreWebView2_ProcessFailed;
             core.ContextMenuRequested += CoreWebView2_ContextMenuRequested;
+            core.WebMessageReceived += GeminiWebView_WebMessageReceived;
 
             GeminiWebView.ZoomFactorChanged += GeminiWebView_ZoomFactorChanged;
             ApplySavedZoomFactor();
@@ -317,7 +386,8 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLogger.Error("WebView2 initialization failed.", ex);
-            LoadingStatusText.Text = "WebView2 Runtime is required to run GeminiDesk.";
+            LoadingStatusText.Text = "Microsoft Edge WebView2 Runtime is required to run GeminiDesk.\nInstall it and restart the app.";
+            DownloadWebView2Button.Visibility = Visibility.Visible;
             _webViewReadyTcs.TrySetResult(false);
         }
     }
@@ -504,6 +574,7 @@ public partial class MainWindow : Window
                     SaveCurrentModeBounds();
                     _mode = WindowMode.Hidden;
                     Hide();
+                    OnMainWindowVisibilityChanged();
                 }
                 _pillWindow.ShowExpandedPreview();
                 break;
@@ -549,6 +620,7 @@ public partial class MainWindow : Window
             SaveCurrentModeBounds();
             _mode = WindowMode.Hidden;
             Hide();
+            OnMainWindowVisibilityChanged();
         }
 
         _pillWindow.ShowAndFocus();
@@ -628,6 +700,7 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
+        OnMainWindowVisibilityChanged();
     }
 
     private void SwitchToFullMode(bool forceMaximize = false)
@@ -739,6 +812,7 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
+        OnMainWindowVisibilityChanged();
     }
 
     private void HideToTray()
@@ -747,6 +821,7 @@ public partial class MainWindow : Window
         SaveCurrentModeBounds();
         _mode = WindowMode.Hidden;
         Hide();
+        OnMainWindowVisibilityChanged();
     }
 
     private void CancelVoicePolling()
@@ -777,6 +852,12 @@ public partial class MainWindow : Window
         _isTransitioning = true;
         try
         {
+            if (GeminiWebView.Visibility != Visibility.Visible)
+            {
+                _voiceForcedGeminiVisible = true;
+                AgentWebView.Visibility = Visibility.Collapsed;
+                GeminiWebView.Visibility = Visibility.Visible;
+            }
             ShowInTaskbar = false;
             ShowActivated = false;
             Opacity = 0;
@@ -808,12 +889,30 @@ public partial class MainWindow : Window
             try
             {
                 Hide();
+                if (_voiceForcedGeminiVisible)
+                {
+                    _voiceForcedGeminiVisible = false;
+                    if (_contentView == ContentViewMode.Agent && _agentWebViewInitialized)
+                    {
+                        GeminiWebView.Visibility = Visibility.Collapsed;
+                        AgentWebView.Visibility = Visibility.Visible;
+                    }
+                }
                 Opacity = 1;
                 ShowActivated = true;
             }
             finally
             {
                 _isTransitioning = false;
+            }
+        }
+        else if (_voiceForcedGeminiVisible)
+        {
+            _voiceForcedGeminiVisible = false;
+            if (_contentView == ContentViewMode.Agent && _agentWebViewInitialized)
+            {
+                GeminiWebView.Visibility = Visibility.Collapsed;
+                AgentWebView.Visibility = Visibility.Visible;
             }
         }
     }
@@ -1114,6 +1213,13 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (_contentView == ContentViewMode.Agent)
+            {
+                PostToAgentUi(new { type = "new_chat_command" });
+                ShowStatusToast("New Agent session");
+                return;
+            }
+
             await _geminiBridge.NavigateNewChatAsync();
             ShowStatusToast("New chat");
         }
@@ -1161,7 +1267,15 @@ public partial class MainWindow : Window
         try
         {
             await _cssManager.ReloadAndInjectAsync();
-            ShowStatusToast("CSS reloaded");
+            if (_contentView == ContentViewMode.Agent && _agentUiReady)
+            {
+                await RefreshAgentSessionsListAsync();
+                ShowStatusToast("Refreshed Agent & CSS");
+            }
+            else
+            {
+                ShowStatusToast("CSS reloaded");
+            }
         }
         catch (Exception ex)
         {
@@ -1225,8 +1339,22 @@ public partial class MainWindow : Window
                 if (e.Key == Key.N && (_mode == WindowMode.MiniChat || _mode == WindowMode.Full))
                 {
                     e.Handled = true;
-                    await _geminiBridge.NavigateNewChatAsync();
-                    ShowStatusToast("New chat");
+                    if (_contentView == ContentViewMode.Agent)
+                    {
+                        PostToAgentUi(new { type = "new_chat_command" });
+                        ShowStatusToast("New Agent session");
+                    }
+                    else
+                    {
+                        await _geminiBridge.NavigateNewChatAsync();
+                        ShowStatusToast("New chat");
+                    }
+                }
+                else if (e.Key == Key.A && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+                {
+                    e.Handled = true;
+                    var next = _contentView == ContentViewMode.Web ? ContentViewMode.Agent : ContentViewMode.Web;
+                    await SwitchContentViewAsync(next);
                 }
                 else if (e.Key == Key.R && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
                 {
@@ -1327,11 +1455,15 @@ public partial class MainWindow : Window
         try { CancelVoicePolling(); } catch { }
         try { CancelPillStreamPolling(); } catch { }
         try { _statusToastTimer.Stop(); } catch { }
+        try { StopAgentIdleAutoStopTimer(); } catch { }
         try { _hwndSource?.RemoveHook(WindowProc); } catch { }
         try { _pillWindow.Close(); } catch { }
+        try { DisposeTransitionOverlay(); } catch { }
         try { _hotkeyService.Dispose(); } catch { }
         try { _cssManager.Dispose(); } catch { }
         try { _trayService.Dispose(); } catch { }
+        try { _agyService.Dispose(); } catch { }
+        try { AgentWebView.Dispose(); } catch { }
         try { GeminiWebView.Dispose(); } catch { }
     }
 
@@ -1533,6 +1665,78 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             AppLogger.Warn($"SetPageDirectionAsync warning: {ex.Message}");
+        }
+    }
+
+    private void DownloadWebView2Button_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateService.OpenUrl("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+    }
+
+    private async Task ScheduleSilentUpdateCheckAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12));
+            if (_disposed) return;
+            await CheckForUpdatesAsync(interactive: false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Silent update check skipped: {ex.Message}");
+        }
+    }
+
+    private async Task CheckForUpdatesAsync(bool interactive)
+    {
+        var result = await UpdateService.CheckForUpdatesAsync();
+        if (_disposed) return;
+
+        if (!result.Succeeded)
+        {
+            if (interactive)
+            {
+                System.Windows.MessageBox.Show(
+                    $"Could not check for updates right now.\n\nCurrent version: v{result.CurrentVersion}\nDetails: {result.ErrorMessage}",
+                    "GeminiDesk Updates",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            return;
+        }
+
+        if (!result.UpdateAvailable)
+        {
+            if (interactive)
+            {
+                ShowStatusToast($"GeminiDesk v{result.CurrentVersion} is up to date");
+                System.Windows.MessageBox.Show(
+                    $"You are running the latest version of GeminiDesk (v{result.CurrentVersion}).",
+                    "GeminiDesk Updates",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            return;
+        }
+
+        string targetUrl = result.InstallerDownloadUrl ?? result.ReleaseUrl ?? UpdateService.ReleasesPageUrl;
+        if (!interactive)
+        {
+            _trayService.ShowBalloon(
+                "GeminiDesk Update Available",
+                $"Version v{result.LatestVersion} is available (you have v{result.CurrentVersion}). Right-click the tray icon -> Check for Updates to download.");
+            return;
+        }
+
+        var answer = System.Windows.MessageBox.Show(
+            $"A new version of GeminiDesk is available!\n\nCurrent version: v{result.CurrentVersion}\nLatest version: v{result.LatestVersion}\n\nOpen download page now?",
+            "GeminiDesk Update Available",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+
+        if (answer == MessageBoxResult.Yes)
+        {
+            UpdateService.OpenUrl(targetUrl);
         }
     }
 }
