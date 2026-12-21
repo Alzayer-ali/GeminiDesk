@@ -907,6 +907,93 @@ public sealed class GeminiBridge
     }
 
     /// <summary>
+    /// Checks whether it is safe to silently reload the hidden Gemini page in the background.
+    /// Allows reload even when plain text is typed (Gemini persists drafts locally),
+    /// but blocks if Gemini is actively generating a response, has unsent attachments,
+    /// or is not currently on gemini.google.com (e.g., sign-in page).
+    /// </summary>
+    public async Task<(bool IsSafe, string Reason)> CanSafelyBackgroundRefreshAsync()
+    {
+        if (_webView is null)
+            return (false, "not-attached");
+
+        string currentUri = _webView.Source ?? string.Empty;
+        if (!Uri.TryCreate(currentUri, UriKind.Absolute, out var uri) ||
+            !uri.Host.Equals("gemini.google.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "not-on-gemini");
+        }
+
+        const string script = """
+            (() => {
+                // 1. Do not interrupt active response generation or thinking
+                const stopSelectors = [
+                    'button[aria-label*="Stop" i]',
+                    'button[aria-label*="إيقاف"]',
+                    'button.stop-button',
+                    '.stop-icon',
+                    'mat-icon[fonticon="stop"]'
+                ];
+                for (const sel of stopSelectors) {
+                    try {
+                        for (const el of document.querySelectorAll(sel)) {
+                            const r = el.getBoundingClientRect();
+                            if (r.width > 0 && r.height > 0) {
+                                return 'generating';
+                            }
+                        }
+                    } catch { }
+                }
+
+                const responses = document.querySelectorAll('model-response');
+                if (responses.length > 0) {
+                    const latest = responses[responses.length - 1];
+                    if (latest.querySelector('.loading, mat-progress-spinner, .response-streaming, bard-avatar[is-thinking="true"]')) {
+                        return 'generating';
+                    }
+                }
+
+                // 2. Do not discard unsent file/image attachments in the prompt area
+                const attachmentSelectors = [
+                    'input-area-v2 uploader-file-preview',
+                    'input-area-v2 file-preview',
+                    'input-area-v2 .file-preview-container',
+                    'input-area-v2 .attachment-preview',
+                    'input-area-v2 [data-test-id*="file-preview"]',
+                    'input-area-v2 img[src^="blob:"]',
+                    'input-area-v2 img[src^="data:"]'
+                ];
+                for (const sel of attachmentSelectors) {
+                    try {
+                        for (const el of document.querySelectorAll(sel)) {
+                            const r = el.getBoundingClientRect();
+                            if (r.width > 0 && r.height > 0) {
+                                return 'unsent-attachment';
+                            }
+                        }
+                    } catch { }
+                }
+
+                return 'safe';
+            })();
+            """;
+
+        try
+        {
+            string raw = await _webView.ExecuteScriptAsync(script);
+            string status = JsonSerializer.Deserialize<string>(raw) ?? string.Empty;
+            return string.Equals(status, "safe", StringComparison.OrdinalIgnoreCase)
+                ? (true, "safe")
+                : (false, string.IsNullOrWhiteSpace(status) ? "unknown" : status);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"CanSafelyBackgroundRefreshAsync warning: {ex.Message}");
+            return (false, "script-error");
+        }
+    }
+
+    /// <summary>
     /// Starts a new chat in Gemini (prefers instant SPA click, falls back to direct navigation).
     /// </summary>
     public async Task NavigateNewChatAsync()

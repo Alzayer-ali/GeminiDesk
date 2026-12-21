@@ -10,6 +10,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using GeminiDesk.Services;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 using DrawingColor = System.Drawing.Color;
 
 namespace GeminiDesk;
@@ -31,6 +32,11 @@ public partial class MainWindow : Window
 
     // BGR format for DWMWA_BORDER_COLOR
     private const uint ChromeBorderColorBgr = 0x001B1716; // #16171B
+    private static readonly TimeSpan BackgroundRefreshInterval = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan BackgroundRefreshMinCooldown = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan ReopenRefreshMinHiddenDuration = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan ReopenRefreshMinStaleDuration = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan WakeRefreshDelay = TimeSpan.FromSeconds(3);
 
     private readonly StartupMode _initialMode;
     private readonly AppSettings _settings;
@@ -42,6 +48,7 @@ public partial class MainWindow : Window
     private readonly AgyAgentService _agyService;
     private readonly TaskCompletionSource<bool> _webViewReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherTimer _statusToastTimer;
+    private readonly DispatcherTimer _backgroundRefreshTimer;
 
     private CoreWebView2Environment? _sharedWebViewEnv;
     private IntPtr _hwnd = IntPtr.Zero;
@@ -57,8 +64,12 @@ public partial class MainWindow : Window
     private bool _voiceBackgroundWake;
     private bool _voiceForcedGeminiVisible;
     private bool _disposed;
+    private bool _isBackgroundRefreshing;
+    private DateTime _lastGeminiRefreshUtc = DateTime.UtcNow;
+    private DateTime? _lastHiddenUtc;
     private CancellationTokenSource? _pillStreamCts;
     private CancellationTokenSource? _voicePollCts;
+    private CancellationTokenSource? _wakeRefreshCts;
 
     public MainWindow(StartupMode initialMode = StartupMode.Full)
     {
@@ -69,7 +80,11 @@ public partial class MainWindow : Window
         _hotkeyService = new HotkeyService(Dispatcher);
         _cssManager = new CssManager(Dispatcher);
         _geminiBridge = new GeminiBridge();
-        _trayService = new TrayService(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _settings.QuickAskShortcut);
+        _trayService = new TrayService(
+            _settings.EnableCopilotKey,
+            _settings.EnableCustomShortcut,
+            _settings.QuickAskShortcut,
+            _settings.AutoRefreshInBackground);
         _pillWindow = new PillWindow(_settings);
         _agyService = new AgyAgentService();
 
@@ -79,6 +94,12 @@ public partial class MainWindow : Window
             _statusToastTimer.Stop();
             FadeOutStatusToast();
         };
+
+        _backgroundRefreshTimer = new DispatcherTimer { Interval = BackgroundRefreshInterval };
+        _backgroundRefreshTimer.Tick += async (_, _) => await TryBackgroundRefreshAsync("periodic-hidden");
+
+        SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
+        SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
 
         WireServices();
 
@@ -193,6 +214,17 @@ public partial class MainWindow : Window
                 _settings.Save();
                 _hotkeyService.SetCopilotKeyEnabled(enabled);
                 ShowStatusToast(enabled ? "Copilot key enabled" : "Copilot key disabled");
+            });
+        };
+
+        _trayService.AutoRefreshInBackgroundToggled += enabled =>
+        {
+            Dispatcher.BeginInvoke(() =>
+            {
+                _settings.AutoRefreshInBackground = enabled;
+                _settings.Save();
+                UpdateBackgroundRefreshTimerState();
+                ShowStatusToast(enabled ? "Background auto-refresh enabled" : "Background auto-refresh disabled");
             });
         };
 
@@ -376,10 +408,14 @@ public partial class MainWindow : Window
         {
             GeminiWebView.DefaultBackgroundColor = DrawingColor.Black;
 
+            string extraArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? string.Empty;
+            string bgFlags = "--disable-background-timer-throttling --disable-renderer-backgrounding";
+            string combinedArgs = string.IsNullOrWhiteSpace(extraArgs) ? bgFlags : $"{extraArgs} {bgFlags}";
+
             var envOptions = new CoreWebView2EnvironmentOptions
             {
                 AreBrowserExtensionsEnabled = true,
-                AdditionalBrowserArguments = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+                AdditionalBrowserArguments = combinedArgs
             };
 
             var env = await CoreWebView2Environment.CreateAsync(
@@ -413,7 +449,9 @@ public partial class MainWindow : Window
             _geminiBridge.Attach(core);
 
             core.Navigate(GeminiBridge.GeminiAppUrl);
+            _lastGeminiRefreshUtc = DateTime.UtcNow;
             _webViewReadyTcs.TrySetResult(true);
+            UpdateBackgroundRefreshTimerState();
 
             AppLogger.Info("CoreWebView2 initialized and navigated to Gemini.");
         }
@@ -473,6 +511,10 @@ public partial class MainWindow : Window
         if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
         {
             AppLogger.Warn($"WebView2 navigation completed with status: {e.WebErrorStatus}");
+        }
+        else if (e.IsSuccess)
+        {
+            _lastGeminiRefreshUtc = DateTime.UtcNow;
         }
 
         try
@@ -653,7 +695,9 @@ public partial class MainWindow : Window
         {
             SaveCurrentModeBounds();
             _mode = WindowMode.Hidden;
+            _lastHiddenUtc = DateTime.UtcNow;
             Hide();
+            UpdateBackgroundRefreshTimerState();
             OnMainWindowVisibilityChanged();
         }
 
@@ -662,6 +706,7 @@ public partial class MainWindow : Window
 
     private void SwitchToMiniChatMode(Rect? pillAnchorDip)
     {
+        bool wasHidden = _mode == WindowMode.Hidden;
         _pillWindow.HidePill();
 
         if (_mode == WindowMode.Full)
@@ -734,11 +779,17 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
+        UpdateBackgroundRefreshTimerState();
         OnMainWindowVisibilityChanged();
+        if (wasHidden)
+        {
+            _ = TryReopenRefreshAsync();
+        }
     }
 
     private void SwitchToFullMode(bool forceMaximize = false)
     {
+        bool wasHidden = _mode == WindowMode.Hidden;
         _pillWindow.HidePill();
 
         if (_mode == WindowMode.MiniChat)
@@ -846,7 +897,12 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
+        UpdateBackgroundRefreshTimerState();
         OnMainWindowVisibilityChanged();
+        if (wasHidden)
+        {
+            _ = TryReopenRefreshAsync();
+        }
     }
 
     private void HideToTray()
@@ -854,8 +910,211 @@ public partial class MainWindow : Window
         _pillWindow.HidePill();
         SaveCurrentModeBounds();
         _mode = WindowMode.Hidden;
+        _lastHiddenUtc = DateTime.UtcNow;
         Hide();
+        UpdateBackgroundRefreshTimerState();
         OnMainWindowVisibilityChanged();
+    }
+
+    // =========================================================================
+    // SILENT BACKGROUND AUTO-REFRESH (KEEPS PHONE CHATS SYNCED WITH 0MS OPEN)
+    // =========================================================================
+
+    private void UpdateBackgroundRefreshTimerState()
+    {
+        if (_disposed || !_settings.AutoRefreshInBackground || _mode != WindowMode.Hidden || !_webViewInitStarted)
+        {
+            _backgroundRefreshTimer.Stop();
+            CancelPendingWakeRefresh();
+            return;
+        }
+
+        if (!_backgroundRefreshTimer.IsEnabled)
+        {
+            _backgroundRefreshTimer.Start();
+        }
+    }
+
+    private void CancelPendingWakeRefresh()
+    {
+        try
+        {
+            _wakeRefreshCts?.Cancel();
+            _wakeRefreshCts?.Dispose();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _wakeRefreshCts = null;
+        }
+    }
+
+    private void SystemEvents_SessionSwitch(object? sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionUnlock)
+        {
+            Dispatcher.BeginInvoke(() => ScheduleWakeBackgroundRefresh("session-unlock"));
+        }
+    }
+
+    private void SystemEvents_PowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume)
+        {
+            Dispatcher.BeginInvoke(() => ScheduleWakeBackgroundRefresh("power-resume"));
+        }
+    }
+
+    private async void ScheduleWakeBackgroundRefresh(string trigger)
+    {
+        if (_disposed || !_settings.AutoRefreshInBackground || _mode != WindowMode.Hidden)
+            return;
+
+        CancelPendingWakeRefresh();
+        var cts = new CancellationTokenSource();
+        _wakeRefreshCts = cts;
+
+        try
+        {
+            // Give Windows a brief moment to reconnect Wi-Fi/network after wake or unlock.
+            await Task.Delay(WakeRefreshDelay, cts.Token);
+            if (!cts.IsCancellationRequested)
+            {
+                await TryBackgroundRefreshAsync(trigger);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"ScheduleWakeBackgroundRefresh ({trigger}) warning: {ex.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(_wakeRefreshCts, cts))
+            {
+                _wakeRefreshCts = null;
+            }
+            cts.Dispose();
+        }
+    }
+
+    private async Task TryBackgroundRefreshAsync(string trigger)
+    {
+        if (_disposed ||
+            !_settings.AutoRefreshInBackground ||
+            _mode != WindowMode.Hidden ||
+            _isSending ||
+            _isVoiceHolding ||
+            _isNavigating ||
+            _isBackgroundRefreshing ||
+            _pillWindow.IsVisible ||
+            GeminiWebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow - _lastGeminiRefreshUtc < BackgroundRefreshMinCooldown)
+            return;
+
+        _isBackgroundRefreshing = true;
+        try
+        {
+            var (isSafe, reason) = await _geminiBridge.CanSafelyBackgroundRefreshAsync();
+            if (!isSafe)
+            {
+                AppLogger.Info($"Skipped silent background refresh ({trigger}): {reason}.");
+                return;
+            }
+
+            // Re-verify state after async JS check in case user opened the window or Pill.
+            if (_disposed ||
+                !_settings.AutoRefreshInBackground ||
+                _mode != WindowMode.Hidden ||
+                _isSending ||
+                _isVoiceHolding ||
+                _isNavigating ||
+                _pillWindow.IsVisible ||
+                GeminiWebView.CoreWebView2 is null)
+            {
+                return;
+            }
+
+            _lastGeminiRefreshUtc = DateTime.UtcNow;
+            GeminiWebView.CoreWebView2.Reload();
+            AppLogger.Info($"Silent background refresh triggered ({trigger}).");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"TryBackgroundRefreshAsync ({trigger}) warning: {ex.Message}");
+        }
+        finally
+        {
+            _isBackgroundRefreshing = false;
+        }
+    }
+
+    private async Task TryReopenRefreshAsync()
+    {
+        if (_disposed ||
+            !_settings.AutoRefreshInBackground ||
+            _mode == WindowMode.Hidden ||
+            _contentView != ContentViewMode.Web ||
+            _isSending ||
+            _isVoiceHolding ||
+            _isNavigating ||
+            _isBackgroundRefreshing ||
+            !_webViewInitStarted ||
+            !_lastHiddenUtc.HasValue ||
+            GeminiWebView.CoreWebView2 is null)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (now - _lastHiddenUtc.Value < ReopenRefreshMinHiddenDuration)
+            return;
+
+        if (now - _lastGeminiRefreshUtc < ReopenRefreshMinStaleDuration)
+            return;
+
+        _isBackgroundRefreshing = true;
+        try
+        {
+            var (isSafe, reason) = await _geminiBridge.CanSafelyBackgroundRefreshAsync();
+            if (!isSafe)
+            {
+                AppLogger.Info($"Skipped reopen refresh: {reason}.");
+                return;
+            }
+
+            if (_disposed ||
+                _mode == WindowMode.Hidden ||
+                _contentView != ContentViewMode.Web ||
+                _isSending ||
+                _isVoiceHolding ||
+                _isNavigating ||
+                GeminiWebView.CoreWebView2 is null)
+            {
+                return;
+            }
+
+            _lastGeminiRefreshUtc = DateTime.UtcNow;
+            GeminiWebView.CoreWebView2.Reload();
+            ShowStatusToast("Refreshing Gemini...");
+            AppLogger.Info("Reopen auto-refresh triggered.");
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"TryReopenRefreshAsync warning: {ex.Message}");
+        }
+        finally
+        {
+            _isBackgroundRefreshing = false;
+        }
     }
 
     private void CancelVoicePolling()
@@ -1291,6 +1550,35 @@ public partial class MainWindow : Window
         _cssManager.OpenCssInEditor();
     }
 
+    private async void RefreshPage_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshPageWithFeedbackAsync();
+    }
+
+    private async Task RefreshPageWithFeedbackAsync()
+    {
+        try
+        {
+            if (_contentView == ContentViewMode.Agent && _agentUiReady)
+            {
+                await RefreshAgentSessionsListAsync();
+                ShowStatusToast("Refreshed Agent");
+                return;
+            }
+
+            if (GeminiWebView.CoreWebView2 is { } core)
+            {
+                _lastGeminiRefreshUtc = DateTime.UtcNow;
+                core.Reload();
+                ShowStatusToast("Refreshing Gemini...");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Error("RefreshPageWithFeedbackAsync failed.", ex);
+        }
+    }
+
     private async void ReloadCss_Click(object sender, RoutedEventArgs e)
     {
         await ReloadCssWithFeedbackAsync();
@@ -1488,7 +1776,11 @@ public partial class MainWindow : Window
 
         try { CancelVoicePolling(); } catch { }
         try { CancelPillStreamPolling(); } catch { }
+        try { CancelPendingWakeRefresh(); } catch { }
         try { _statusToastTimer.Stop(); } catch { }
+        try { _backgroundRefreshTimer.Stop(); } catch { }
+        try { SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch; } catch { }
+        try { SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged; } catch { }
         try { StopAgentIdleAutoStopTimer(); } catch { }
         try { _hwndSource?.RemoveHook(WindowProc); } catch { }
         try { _pillWindow.Close(); } catch { }

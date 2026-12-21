@@ -15,6 +15,7 @@ public sealed class TrayService : IDisposable
     private readonly WinForms.ToolStripMenuItem _customShortcutItem;
     private readonly WinForms.ToolStripMenuItem _changeShortcutItem;
     private readonly WinForms.ToolStripMenuItem _copilotKeyItem;
+    private readonly WinForms.ToolStripMenuItem _autoRefreshItem;
     private readonly WinForms.ToolStripMenuItem _autostartItem;
     private readonly Drawing.Font _boldFont;
     private readonly Drawing.Icon? _ownedIcon;
@@ -26,6 +27,7 @@ public sealed class TrayService : IDisposable
     public event Action<bool>? CustomShortcutToggled;
     public event Action? ChangeShortcutRequested;
     public event Action<bool>? CopilotKeyToggled;
+    public event Action<bool>? AutoRefreshInBackgroundToggled;
     public event Action? EditCssRequested;
     public event Action? ReloadCssRequested;
     public event Action? OpenChromeExtensionFolderRequested;
@@ -33,7 +35,11 @@ public sealed class TrayService : IDisposable
     public event Action? CheckForUpdatesRequested;
     public event Action? QuitRequested;
 
-    public TrayService(bool copilotKeyEnabled = true, bool customShortcutEnabled = true, string customShortcut = HotkeyService.DefaultQuickAskShortcut)
+    public TrayService(
+        bool copilotKeyEnabled = true,
+        bool customShortcutEnabled = true,
+        string customShortcut = HotkeyService.DefaultQuickAskShortcut,
+        bool autoRefreshInBackground = true)
     {
         string displayShortcut = string.IsNullOrWhiteSpace(customShortcut)
             ? HotkeyService.DefaultQuickAskShortcut
@@ -69,6 +75,13 @@ public sealed class TrayService : IDisposable
         };
         _copilotKeyItem.Click += (_, _) => CopilotKeyToggled?.Invoke(_copilotKeyItem.Checked);
 
+        _autoRefreshItem = new WinForms.ToolStripMenuItem("Auto-refresh in Background")
+        {
+            CheckOnClick = true,
+            Checked = autoRefreshInBackground
+        };
+        _autoRefreshItem.Click += (_, _) => AutoRefreshInBackgroundToggled?.Invoke(_autoRefreshItem.Checked);
+
         var editCssItem = new WinForms.ToolStripMenuItem("Edit custom.css");
         editCssItem.Click += (_, _) => EditCssRequested?.Invoke();
 
@@ -102,6 +115,7 @@ public sealed class TrayService : IDisposable
         _menu.Items.Add(_customShortcutItem);
         _menu.Items.Add(_changeShortcutItem);
         _menu.Items.Add(_copilotKeyItem);
+        _menu.Items.Add(_autoRefreshItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(editCssItem);
         _menu.Items.Add(reloadCssItem);
