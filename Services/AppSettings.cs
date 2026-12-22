@@ -14,7 +14,7 @@ public sealed class AppSettings
     public bool EnableCopilotKey { get; set; } = true;
     public bool EnableCustomShortcut { get; set; } = true;
     public string QuickAskShortcut { get; set; } = "Alt+Space";
-    public bool AutoRefreshInBackground { get; set; } = true;
+    public bool AutoRefreshOnOpen { get; set; } = true;
 
     public double FullWidth { get; set; } = 1280;
     public double FullHeight { get; set; } = 860;

@@ -10,8 +10,9 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using GeminiDesk.Services;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Win32;
 using DrawingColor = System.Drawing.Color;
+using WpfEllipse = System.Windows.Shapes.Ellipse;
+using WpfPath = System.Windows.Shapes.Path;
 
 namespace GeminiDesk;
 
@@ -32,11 +33,8 @@ public partial class MainWindow : Window
 
     // BGR format for DWMWA_BORDER_COLOR
     private const uint ChromeBorderColorBgr = 0x001B1716; // #16171B
-    private static readonly TimeSpan BackgroundRefreshInterval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan BackgroundRefreshMinCooldown = TimeSpan.FromSeconds(45);
-    private static readonly TimeSpan ReopenRefreshMinHiddenDuration = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan ReopenRefreshMinStaleDuration = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan WakeRefreshDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SplashMaxWaitTimeout = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan SplashNavigationTimeout = TimeSpan.FromSeconds(8);
 
     private readonly StartupMode _initialMode;
     private readonly AppSettings _settings;
@@ -48,7 +46,6 @@ public partial class MainWindow : Window
     private readonly AgyAgentService _agyService;
     private readonly TaskCompletionSource<bool> _webViewReadyTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly DispatcherTimer _statusToastTimer;
-    private readonly DispatcherTimer _backgroundRefreshTimer;
 
     private CoreWebView2Environment? _sharedWebViewEnv;
     private IntPtr _hwnd = IntPtr.Zero;
@@ -64,12 +61,13 @@ public partial class MainWindow : Window
     private bool _voiceBackgroundWake;
     private bool _voiceForcedGeminiVisible;
     private bool _disposed;
-    private bool _isBackgroundRefreshing;
-    private DateTime _lastGeminiRefreshUtc = DateTime.UtcNow;
-    private DateTime? _lastHiddenUtc;
+    private bool _initialSplashCompleted;
+    private Window? _splashOverlay;
+    private Storyboard? _splashStoryboard;
+    private CancellationTokenSource? _splashReloadCts;
+    private TaskCompletionSource<bool>? _nextNavigationCompletedTcs;
     private CancellationTokenSource? _pillStreamCts;
     private CancellationTokenSource? _voicePollCts;
-    private CancellationTokenSource? _wakeRefreshCts;
 
     public MainWindow(StartupMode initialMode = StartupMode.Full)
     {
@@ -84,7 +82,7 @@ public partial class MainWindow : Window
             _settings.EnableCopilotKey,
             _settings.EnableCustomShortcut,
             _settings.QuickAskShortcut,
-            _settings.AutoRefreshInBackground);
+            _settings.AutoRefreshOnOpen);
         _pillWindow = new PillWindow(_settings);
         _agyService = new AgyAgentService();
 
@@ -94,12 +92,6 @@ public partial class MainWindow : Window
             _statusToastTimer.Stop();
             FadeOutStatusToast();
         };
-
-        _backgroundRefreshTimer = new DispatcherTimer { Interval = BackgroundRefreshInterval };
-        _backgroundRefreshTimer.Tick += async (_, _) => await TryBackgroundRefreshAsync("periodic-hidden");
-
-        SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
-        SystemEvents.PowerModeChanged += SystemEvents_PowerModeChanged;
 
         WireServices();
 
@@ -121,7 +113,7 @@ public partial class MainWindow : Window
         _pillWindow.ExpandToFullRequested += () =>
         {
             CancelPillStreamPolling();
-            SwitchToFullMode(forceMaximize: true);
+            SwitchToFullMode(forceMaximize: true, skipReopenRefresh: true);
             if (_contentView != ContentViewMode.Web)
             {
                 _ = SwitchContentViewAsync(ContentViewMode.Web);
@@ -145,14 +137,14 @@ public partial class MainWindow : Window
         {
             Dispatcher.BeginInvoke(async () =>
             {
-                SwitchToFullMode();
+                SwitchToFullMode(skipReopenRefresh: true);
                 await SwitchContentViewAsync(ContentViewMode.Agent);
             });
         };
 
         _trayService.QuickAskPillRequested += () =>
         {
-            Dispatcher.BeginInvoke(SwitchToPillMode);
+            Dispatcher.BeginInvoke(() => _pillWindow.ShowAndFocus());
         };
 
         _trayService.CustomShortcutToggled += enabled =>
@@ -217,14 +209,13 @@ public partial class MainWindow : Window
             });
         };
 
-        _trayService.AutoRefreshInBackgroundToggled += enabled =>
+        _trayService.AutoRefreshOnOpenToggled += enabled =>
         {
             Dispatcher.BeginInvoke(() =>
             {
-                _settings.AutoRefreshInBackground = enabled;
+                _settings.AutoRefreshOnOpen = enabled;
                 _settings.Save();
-                UpdateBackgroundRefreshTimerState();
-                ShowStatusToast(enabled ? "Background auto-refresh enabled" : "Background auto-refresh disabled");
+                ShowStatusToast(enabled ? "Auto-refresh on open enabled" : "Auto-refresh on open disabled");
             });
         };
 
@@ -350,6 +341,7 @@ public partial class MainWindow : Window
                     {
                         UpdateMaximizedChromeState();
                         ApplyDwmFrame();
+                        SyncSplashOverlayBounds();
                     }
                 });
             }
@@ -448,16 +440,22 @@ public partial class MainWindow : Window
             await LoadBrowserExtensionsAsync(core.Profile);
             _geminiBridge.Attach(core);
 
+            if (_mode != WindowMode.Hidden && _contentView == ContentViewMode.Web)
+            {
+                ShowSplashOverlayImmediate();
+            }
+
             core.Navigate(GeminiBridge.GeminiAppUrl);
-            _lastGeminiRefreshUtc = DateTime.UtcNow;
             _webViewReadyTcs.TrySetResult(true);
-            UpdateBackgroundRefreshTimerState();
 
             AppLogger.Info("CoreWebView2 initialized and navigated to Gemini.");
         }
         catch (Exception ex)
         {
             AppLogger.Error("WebView2 initialization failed.", ex);
+            HideSplashOverlayImmediate();
+            LoadingOverlay.Visibility = Visibility.Visible;
+            LoadingStatusText.Visibility = Visibility.Visible;
             LoadingStatusText.Text = "Microsoft Edge WebView2 Runtime is required to run GeminiDesk.\nInstall it and restart the app.";
             DownloadWebView2Button.Visibility = Visibility.Visible;
             _webViewReadyTcs.TrySetResult(false);
@@ -503,18 +501,24 @@ public partial class MainWindow : Window
     {
         ApplySavedZoomFactor();
 
-        if (LoadingOverlay.Visibility != Visibility.Collapsed)
-        {
-            LoadingOverlay.Visibility = Visibility.Collapsed;
-        }
-
         if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
         {
             AppLogger.Warn($"WebView2 navigation completed with status: {e.WebErrorStatus}");
         }
-        else if (e.IsSuccess)
+
+        _nextNavigationCompletedTcs?.TrySetResult(e.IsSuccess);
+
+        if (!_initialSplashCompleted)
         {
-            _lastGeminiRefreshUtc = DateTime.UtcNow;
+            _initialSplashCompleted = true;
+            if (LoadingOverlay.Visibility != Visibility.Collapsed)
+            {
+                LoadingOverlay.Visibility = Visibility.Collapsed;
+            }
+            if (_splashOverlay is { IsVisible: true } && _splashReloadCts is null)
+            {
+                _ = WaitForGeminiReadyAndFadeSplashAsync();
+            }
         }
 
         try
@@ -642,7 +646,7 @@ public partial class MainWindow : Window
         switch (command.ToUpperInvariant())
         {
             case "SHOW_PILL":
-                SwitchToPillMode();
+                _pillWindow.ShowAndFocus();
                 break;
             case "SHOW_PILL_PREVIEW":
                 if (_mode != WindowMode.Hidden)
@@ -681,7 +685,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            SwitchToPillMode();
+            _pillWindow.ShowAndFocus();
         }
     }
 
@@ -693,20 +697,28 @@ public partial class MainWindow : Window
     {
         if (_mode != WindowMode.Hidden)
         {
+            CancelAndHideSplashOverlay();
             SaveCurrentModeBounds();
             _mode = WindowMode.Hidden;
-            _lastHiddenUtc = DateTime.UtcNow;
             Hide();
-            UpdateBackgroundRefreshTimerState();
             OnMainWindowVisibilityChanged();
         }
 
         _pillWindow.ShowAndFocus();
     }
 
-    private void SwitchToMiniChatMode(Rect? pillAnchorDip)
+    private bool ShouldRefreshOnOpen() =>
+        _settings.AutoRefreshOnOpen &&
+        _contentView == ContentViewMode.Web &&
+        _webViewInitStarted &&
+        GeminiWebView.CoreWebView2 is not null &&
+        !_isSending &&
+        !_isVoiceHolding &&
+        _geminiBridge.IsOnGeminiHost();
+
+    private void SwitchToMiniChatMode(Rect? pillAnchorDip, bool skipReopenRefresh = false)
     {
-        bool wasHidden = _mode == WindowMode.Hidden;
+        bool willRefreshOnOpen = _mode == WindowMode.Hidden && !skipReopenRefresh && ShouldRefreshOnOpen();
         _pillWindow.HidePill();
 
         if (_mode == WindowMode.Full)
@@ -725,6 +737,12 @@ public partial class MainWindow : Window
             RootFrameBorder.Background = Brushes.Black;
             RootFrameBorder.Padding = new Thickness(0);
             Background = Brushes.Black;
+
+            if (willRefreshOnOpen)
+            {
+                GeminiWebView.Visibility = Visibility.Hidden;
+                LoadingOverlay.Visibility = Visibility.Visible;
+            }
 
             if (IsEffectivelyMaximized())
             {
@@ -779,17 +797,20 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
-        UpdateBackgroundRefreshTimerState();
         OnMainWindowVisibilityChanged();
-        if (wasHidden)
+        if (willRefreshOnOpen)
         {
-            _ = TryReopenRefreshAsync();
+            _ = ReloadGeminiWithModernSplashAsync(checkSafetyFirst: true, reason: "reopen-mini");
+        }
+        else if (_contentView == ContentViewMode.Web && GeminiWebView.Visibility != Visibility.Visible)
+        {
+            GeminiWebView.Visibility = Visibility.Visible;
         }
     }
 
-    private void SwitchToFullMode(bool forceMaximize = false)
+    private void SwitchToFullMode(bool forceMaximize = false, bool skipReopenRefresh = false)
     {
-        bool wasHidden = _mode == WindowMode.Hidden;
+        bool willRefreshOnOpen = _mode == WindowMode.Hidden && !skipReopenRefresh && ShouldRefreshOnOpen();
         _pillWindow.HidePill();
 
         if (_mode == WindowMode.MiniChat)
@@ -811,6 +832,12 @@ public partial class MainWindow : Window
 
             RootFrameBorder.Background = Brushes.Black;
             Background = Brushes.Black;
+
+            if (willRefreshOnOpen)
+            {
+                GeminiWebView.Visibility = Visibility.Hidden;
+                LoadingOverlay.Visibility = Visibility.Visible;
+            }
 
             Topmost = false;
             ResizeMode = ResizeMode.CanResize;
@@ -897,223 +924,515 @@ public partial class MainWindow : Window
             NativeMethods.ForceForegroundWindow(_hwnd);
         }
         Activate();
-        UpdateBackgroundRefreshTimerState();
         OnMainWindowVisibilityChanged();
-        if (wasHidden)
+        if (willRefreshOnOpen)
         {
-            _ = TryReopenRefreshAsync();
+            _ = ReloadGeminiWithModernSplashAsync(checkSafetyFirst: true, reason: "reopen-full");
+        }
+        else if (_contentView == ContentViewMode.Web && GeminiWebView.Visibility != Visibility.Visible)
+        {
+            GeminiWebView.Visibility = Visibility.Visible;
         }
     }
 
     private void HideToTray()
     {
+        CancelAndHideSplashOverlay();
         _pillWindow.HidePill();
         SaveCurrentModeBounds();
         _mode = WindowMode.Hidden;
-        _lastHiddenUtc = DateTime.UtcNow;
         Hide();
-        UpdateBackgroundRefreshTimerState();
         OnMainWindowVisibilityChanged();
     }
 
     // =========================================================================
-    // SILENT BACKGROUND AUTO-REFRESH (KEEPS PHONE CHATS SYNCED WITH 0MS OPEN)
+    // MODERN SPLASH OVERLAY & REFRESH-ON-OPEN (ZERO AIRSPACE GLITCH, ZERO LAG)
     // =========================================================================
 
-    private void UpdateBackgroundRefreshTimerState()
+    private UIElement BuildSplashOverlayContent()
     {
-        if (_disposed || !_settings.AutoRefreshInBackground || _mode != WindowMode.Hidden || !_webViewInitStarted)
+        var glowBrush = new RadialGradientBrush
         {
-            _backgroundRefreshTimer.Stop();
-            CancelPendingWakeRefresh();
-            return;
-        }
+            GradientOrigin = new Point(0.5, 0.5),
+            Center = new Point(0.5, 0.5)
+        };
+        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x52, 0x4E, 0x8B, 0xFF), 0.0));
+        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x26, 0x9B, 0x72, 0xCB), 0.48));
+        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0x00, 0x00, 0x00), 1.0));
 
-        if (!_backgroundRefreshTimer.IsEnabled)
+        var glowEllipse = new WpfEllipse
         {
-            _backgroundRefreshTimer.Start();
+            Width = 148,
+            Height = 148,
+            Fill = glowBrush,
+            Opacity = 0.45
+        };
+
+        var starBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0),
+            EndPoint = new Point(1, 1)
+        };
+        starBrush.GradientStops.Add(new GradientStop(Color.FromRgb(0x4E, 0x8B, 0xFF), 0.0));
+        starBrush.GradientStops.Add(new GradientStop(Color.FromRgb(0x9B, 0x72, 0xCB), 0.52));
+        starBrush.GradientStops.Add(new GradientStop(Color.FromRgb(0xA8, 0xC7, 0xFA), 1.0));
+
+        var starScale = new ScaleTransform(1.0, 1.0);
+        var starViewbox = new Viewbox
+        {
+            Width = 54,
+            Height = 54,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = starScale,
+            Child = new WpfPath
+            {
+                Fill = starBrush,
+                Data = Geometry.Parse("M 12,1 C 12,7 17,12 23,12 C 17,12 12,17 12,23 C 12,17 7,12 1,12 C 7,12 12,7 12,1 Z")
+            }
+        };
+
+        var logoHost = new Grid
+        {
+            Width = 148,
+            Height = 148,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        logoHost.Children.Add(glowEllipse);
+        logoHost.Children.Add(starViewbox);
+
+        var thumbBrush = new LinearGradientBrush
+        {
+            StartPoint = new Point(0, 0.5),
+            EndPoint = new Point(1, 0.5)
+        };
+        thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xA8, 0xC7, 0xFA), 0.0));
+        thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFF, 0xA8, 0xC7, 0xFA), 0.5));
+        thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xA8, 0xC7, 0xFA), 1.0));
+
+        var barTranslate = new TranslateTransform(-44, 0);
+        var progressThumb = new Border
+        {
+            Width = 44,
+            Height = 3,
+            CornerRadius = new CornerRadius(1.5),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Background = thumbBrush,
+            RenderTransform = barTranslate
+        };
+
+        var progressTrack = new Border
+        {
+            Width = 96,
+            Height = 3,
+            Margin = new Thickness(0, 8, 0, 0),
+            CornerRadius = new CornerRadius(1.5),
+            Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+            ClipToBounds = true,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Child = progressThumb
+        };
+
+        var centerStack = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        centerStack.Children.Add(logoHost);
+        centerStack.Children.Add(progressTrack);
+
+        var root = new Border
+        {
+            Background = Brushes.Black,
+            Child = centerStack
+        };
+
+        // Smooth breathing glow + logo pulse + sliding progress pill animations
+        var sb = new Storyboard { RepeatBehavior = RepeatBehavior.Forever };
+
+        var glowAnim = new DoubleAnimation(0.36, 0.85, TimeSpan.FromMilliseconds(1250))
+        {
+            AutoReverse = true,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Storyboard.SetTarget(glowAnim, glowEllipse);
+        Storyboard.SetTargetProperty(glowAnim, new PropertyPath(UIElement.OpacityProperty));
+        sb.Children.Add(glowAnim);
+
+        var scaleXAnim = new DoubleAnimation(0.94, 1.05, TimeSpan.FromMilliseconds(1250))
+        {
+            AutoReverse = true,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Storyboard.SetTarget(scaleXAnim, starViewbox);
+        Storyboard.SetTargetProperty(scaleXAnim, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleX)"));
+        sb.Children.Add(scaleXAnim);
+
+        var scaleYAnim = new DoubleAnimation(0.94, 1.05, TimeSpan.FromMilliseconds(1250))
+        {
+            AutoReverse = true,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Storyboard.SetTarget(scaleYAnim, starViewbox);
+        Storyboard.SetTargetProperty(scaleYAnim, new PropertyPath("(UIElement.RenderTransform).(ScaleTransform.ScaleY)"));
+        sb.Children.Add(scaleYAnim);
+
+        var slideAnim = new DoubleAnimation(-44, 98, TimeSpan.FromMilliseconds(1150))
+        {
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+        };
+        Storyboard.SetTarget(slideAnim, progressThumb);
+        Storyboard.SetTargetProperty(slideAnim, new PropertyPath("(UIElement.RenderTransform).(TranslateTransform.X)"));
+        sb.Children.Add(slideAnim);
+
+        _splashStoryboard = sb;
+        return root;
+    }
+
+    private bool TryComputeWebViewContainerDipRect(out Rect dipRect)
+    {
+        dipRect = Rect.Empty;
+        if (_disposed || !IsVisible || WindowState == WindowState.Minimized || Opacity < 0.5)
+            return false;
+
+        if (WebViewContainer.ActualWidth < 16 || WebViewContainer.ActualHeight < 16)
+            return false;
+
+        try
+        {
+            var topLeftPhys = WebViewContainer.PointToScreen(new Point(0, 0));
+            var bottomRightPhys = WebViewContainer.PointToScreen(new Point(WebViewContainer.ActualWidth, WebViewContainer.ActualHeight));
+            var source = PresentationSource.FromVisual(this);
+            var fromDevice = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+            var topLeftDip = fromDevice.Transform(topLeftPhys);
+            var bottomRightDip = fromDevice.Transform(bottomRightPhys);
+
+            double w = Math.Max(1, bottomRightDip.X - topLeftDip.X);
+            double h = Math.Max(1, bottomRightDip.Y - topLeftDip.Y);
+            dipRect = new Rect(topLeftDip.X, topLeftDip.Y, w, h);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
-    private void CancelPendingWakeRefresh()
+    private bool ShowSplashOverlayImmediate()
     {
+        if (!TryComputeWebViewContainerDipRect(out var rect))
+            return false;
+
         try
         {
-            _wakeRefreshCts?.Cancel();
-            _wakeRefreshCts?.Dispose();
+            if (_splashOverlay is null)
+            {
+                _splashOverlay = new Window
+                {
+                    WindowStyle = WindowStyle.None,
+                    ResizeMode = ResizeMode.NoResize,
+                    AllowsTransparency = true,
+                    Background = Brushes.Black,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    Focusable = false,
+                    IsHitTestVisible = false,
+                    Owner = this,
+                    Content = BuildSplashOverlayContent()
+                };
+                _splashOverlay.SourceInitialized += (s, _) =>
+                {
+                    if (s is Window w)
+                    {
+                        NativeMethods.ConfigureTransitionOverlay(new WindowInteropHelper(w).Handle);
+                    }
+                };
+            }
+
+            _splashOverlay.BeginAnimation(OpacityProperty, null);
+            _splashOverlay.Left = rect.Left;
+            _splashOverlay.Top = rect.Top;
+            _splashOverlay.Width = rect.Width;
+            _splashOverlay.Height = rect.Height;
+            _splashOverlay.Opacity = 1.0;
+
+            if (!_splashOverlay.IsVisible)
+            {
+                _splashOverlay.Show();
+            }
+
+            _splashStoryboard?.Begin(_splashOverlay, isControllable: true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"ShowSplashOverlayImmediate warning: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void SyncSplashOverlayBounds()
+    {
+        if (_splashOverlay is null || !_splashOverlay.IsVisible)
+            return;
+
+        if (_mode == WindowMode.Hidden || WindowState == WindowState.Minimized || !IsVisible)
+        {
+            CancelAndHideSplashOverlay();
+            return;
+        }
+
+        if (TryComputeWebViewContainerDipRect(out var rect))
+        {
+            _splashOverlay.Left = rect.Left;
+            _splashOverlay.Top = rect.Top;
+            _splashOverlay.Width = rect.Width;
+            _splashOverlay.Height = rect.Height;
+        }
+    }
+
+    private async Task FadeOutAndHideSplashOverlayAsync(int durationMs = 240)
+    {
+        if (_splashOverlay is null || !_splashOverlay.IsVisible)
+            return;
+
+        try
+        {
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var anim = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(durationMs))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            };
+            anim.Completed += (_, _) => done.TrySetResult(true);
+            _splashOverlay.BeginAnimation(OpacityProperty, anim);
+
+            await Task.WhenAny(done.Task, Task.Delay(durationMs + 80));
         }
         catch
         {
         }
         finally
         {
-            _wakeRefreshCts = null;
+            HideSplashOverlayImmediate();
         }
     }
 
-    private void SystemEvents_SessionSwitch(object? sender, SessionSwitchEventArgs e)
+    private void HideSplashOverlayImmediate()
     {
-        if (e.Reason == SessionSwitchReason.SessionUnlock)
+        if (_splashOverlay is null) return;
+        try
         {
-            Dispatcher.BeginInvoke(() => ScheduleWakeBackgroundRefresh("session-unlock"));
+            _splashStoryboard?.Stop(_splashOverlay);
+            _splashOverlay.BeginAnimation(OpacityProperty, null);
+            _splashOverlay.Opacity = 0;
+            if (_splashOverlay.IsVisible)
+            {
+                _splashOverlay.Hide();
+            }
         }
-    }
-
-    private void SystemEvents_PowerModeChanged(object? sender, PowerModeChangedEventArgs e)
-    {
-        if (e.Mode == PowerModes.Resume)
+        catch
         {
-            Dispatcher.BeginInvoke(() => ScheduleWakeBackgroundRefresh("power-resume"));
         }
     }
 
-    private async void ScheduleWakeBackgroundRefresh(string trigger)
+    private void CancelAndHideSplashOverlay()
     {
-        if (_disposed || !_settings.AutoRefreshInBackground || _mode != WindowMode.Hidden)
-            return;
+        try
+        {
+            _splashReloadCts?.Cancel();
+            _splashReloadCts?.Dispose();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _splashReloadCts = null;
+        }
 
-        CancelPendingWakeRefresh();
+        HideSplashOverlayImmediate();
+        if (LoadingOverlay.Visibility != Visibility.Collapsed && _webViewInitStarted)
+        {
+            LoadingOverlay.Visibility = Visibility.Collapsed;
+        }
+        if (_contentView == ContentViewMode.Web && GeminiWebView.Visibility != Visibility.Visible)
+        {
+            GeminiWebView.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void DisposeSplashOverlay()
+    {
+        CancelAndHideSplashOverlay();
+        if (_splashOverlay is null) return;
+        try
+        {
+            _splashOverlay.Close();
+        }
+        catch
+        {
+        }
+        finally
+        {
+            _splashOverlay = null;
+            _splashStoryboard = null;
+        }
+    }
+
+    private async Task WaitForGeminiReadyAsync(CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow + SplashMaxWaitTimeout;
+        while (!ct.IsCancellationRequested && !_disposed && DateTime.UtcNow < deadline)
+        {
+            string state = await _geminiBridge.CheckPageReadyForRevealAsync();
+            if (state == "auth")
+            {
+                // Sign-in or account page: reveal immediately so user can log in.
+                return;
+            }
+
+            if (state == "ready")
+            {
+                // Brief settle buffer so Angular completes final sidebar/composer paint.
+                await Task.Delay(350, ct);
+                return;
+            }
+
+            await Task.Delay(150, ct);
+        }
+    }
+
+    private async Task WaitForGeminiReadyAndFadeSplashAsync()
+    {
         var cts = new CancellationTokenSource();
-        _wakeRefreshCts = cts;
+        _splashReloadCts?.Cancel();
+        _splashReloadCts?.Dispose();
+        _splashReloadCts = cts;
 
         try
         {
-            // Give Windows a brief moment to reconnect Wi-Fi/network after wake or unlock.
-            await Task.Delay(WakeRefreshDelay, cts.Token);
-            if (!cts.IsCancellationRequested)
+            await WaitForGeminiReadyAsync(cts.Token);
+            if (!cts.IsCancellationRequested && !_disposed)
             {
-                await TryBackgroundRefreshAsync(trigger);
+                await FadeOutAndHideSplashOverlayAsync();
             }
         }
         catch (OperationCanceledException)
         {
         }
-        catch (Exception ex)
-        {
-            AppLogger.Warn($"ScheduleWakeBackgroundRefresh ({trigger}) warning: {ex.Message}");
-        }
         finally
         {
-            if (ReferenceEquals(_wakeRefreshCts, cts))
+            if (ReferenceEquals(_splashReloadCts, cts))
             {
-                _wakeRefreshCts = null;
+                _splashReloadCts = null;
             }
             cts.Dispose();
         }
     }
 
-    private async Task TryBackgroundRefreshAsync(string trigger)
+    private async Task ReloadGeminiWithModernSplashAsync(bool checkSafetyFirst, string reason)
     {
-        if (_disposed ||
-            !_settings.AutoRefreshInBackground ||
-            _mode != WindowMode.Hidden ||
-            _isSending ||
-            _isVoiceHolding ||
-            _isNavigating ||
-            _isBackgroundRefreshing ||
-            _pillWindow.IsVisible ||
-            GeminiWebView.CoreWebView2 is null)
+        if (_disposed || _contentView != ContentViewMode.Web || GeminiWebView.CoreWebView2 is null)
         {
+            if (_contentView == ContentViewMode.Web)
+            {
+                GeminiWebView.Visibility = Visibility.Visible;
+            }
+            LoadingOverlay.Visibility = Visibility.Collapsed;
             return;
         }
 
-        if (DateTime.UtcNow - _lastGeminiRefreshUtc < BackgroundRefreshMinCooldown)
-            return;
+        _splashReloadCts?.Cancel();
+        _splashReloadCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _splashReloadCts = cts;
 
-        _isBackgroundRefreshing = true;
         try
         {
-            var (isSafe, reason) = await _geminiBridge.CanSafelyBackgroundRefreshAsync();
-            if (!isSafe)
+            // Ensure layout has settled so WebViewContainer screen bounds are exact.
+            await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            cts.Token.ThrowIfCancellationRequested();
+
+            bool splashShown = ShowSplashOverlayImmediate();
+            if (splashShown)
             {
-                AppLogger.Info($"Skipped silent background refresh ({trigger}): {reason}.");
-                return;
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+                await Task.Delay(16, cts.Token);
             }
 
-            // Re-verify state after async JS check in case user opened the window or Pill.
-            if (_disposed ||
-                !_settings.AutoRefreshInBackground ||
-                _mode != WindowMode.Hidden ||
-                _isSending ||
-                _isVoiceHolding ||
-                _isNavigating ||
-                _pillWindow.IsVisible ||
-                GeminiWebView.CoreWebView2 is null)
+            // Reveal WebView2 underneath the opaque splash so Chromium reloads at 100% foreground speed.
+            LoadingOverlay.Visibility = Visibility.Collapsed;
+            if (_contentView == ContentViewMode.Web && GeminiWebView.Visibility != Visibility.Visible)
             {
-                return;
+                GeminiWebView.Visibility = Visibility.Visible;
             }
 
-            _lastGeminiRefreshUtc = DateTime.UtcNow;
+            if (checkSafetyFirst)
+            {
+                var (isSafe, safetyReason) = await _geminiBridge.CanSafelyBackgroundRefreshAsync();
+                cts.Token.ThrowIfCancellationRequested();
+                if (!isSafe)
+                {
+                    AppLogger.Info($"Skipped refresh-on-open ({reason}): {safetyReason}.");
+                    await FadeOutAndHideSplashOverlayAsync(140);
+                    return;
+                }
+            }
+
+            var navTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _nextNavigationCompletedTcs = navTcs;
+
             GeminiWebView.CoreWebView2.Reload();
-            AppLogger.Info($"Silent background refresh triggered ({trigger}).");
+            AppLogger.Info($"Refresh with modern splash started ({reason}).");
+
+            // Wait for the fresh navigation to complete before checking DOM readiness.
+            using var navTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+            navTimeoutCts.CancelAfter(SplashNavigationTimeout);
+            try
+            {
+                await navTcs.Task.WaitAsync(navTimeoutCts.Token);
+            }
+            catch (OperationCanceledException) when (!cts.Token.IsCancellationRequested)
+            {
+                // Navigation timeout hit — fall through to readiness check/max timeout.
+            }
+
+            cts.Token.ThrowIfCancellationRequested();
+            await Task.Delay(150, cts.Token);
+            await WaitForGeminiReadyAsync(cts.Token);
+
+            if (!cts.Token.IsCancellationRequested && !_disposed && _mode != WindowMode.Hidden)
+            {
+                await FadeOutAndHideSplashOverlayAsync();
+                GeminiWebView.Focus();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            HideSplashOverlayImmediate();
         }
         catch (Exception ex)
         {
-            AppLogger.Warn($"TryBackgroundRefreshAsync ({trigger}) warning: {ex.Message}");
+            AppLogger.Warn($"ReloadGeminiWithModernSplashAsync ({reason}) warning: {ex.Message}");
+            HideSplashOverlayImmediate();
         }
         finally
         {
-            _isBackgroundRefreshing = false;
-        }
-    }
-
-    private async Task TryReopenRefreshAsync()
-    {
-        if (_disposed ||
-            !_settings.AutoRefreshInBackground ||
-            _mode == WindowMode.Hidden ||
-            _contentView != ContentViewMode.Web ||
-            _isSending ||
-            _isVoiceHolding ||
-            _isNavigating ||
-            _isBackgroundRefreshing ||
-            !_webViewInitStarted ||
-            !_lastHiddenUtc.HasValue ||
-            GeminiWebView.CoreWebView2 is null)
-        {
-            return;
-        }
-
-        var now = DateTime.UtcNow;
-        if (now - _lastHiddenUtc.Value < ReopenRefreshMinHiddenDuration)
-            return;
-
-        if (now - _lastGeminiRefreshUtc < ReopenRefreshMinStaleDuration)
-            return;
-
-        _isBackgroundRefreshing = true;
-        try
-        {
-            var (isSafe, reason) = await _geminiBridge.CanSafelyBackgroundRefreshAsync();
-            if (!isSafe)
+            if (ReferenceEquals(_splashReloadCts, cts))
             {
-                AppLogger.Info($"Skipped reopen refresh: {reason}.");
-                return;
+                _splashReloadCts = null;
             }
-
-            if (_disposed ||
-                _mode == WindowMode.Hidden ||
-                _contentView != ContentViewMode.Web ||
-                _isSending ||
-                _isVoiceHolding ||
-                _isNavigating ||
-                GeminiWebView.CoreWebView2 is null)
+            if (_contentView == ContentViewMode.Web && GeminiWebView.Visibility != Visibility.Visible)
             {
-                return;
+                GeminiWebView.Visibility = Visibility.Visible;
             }
-
-            _lastGeminiRefreshUtc = DateTime.UtcNow;
-            GeminiWebView.CoreWebView2.Reload();
-            ShowStatusToast("Refreshing Gemini...");
-            AppLogger.Info("Reopen auto-refresh triggered.");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Warn($"TryReopenRefreshAsync warning: {ex.Message}");
-        }
-        finally
-        {
-            _isBackgroundRefreshing = false;
+            if (LoadingOverlay.Visibility != Visibility.Collapsed)
+            {
+                LoadingOverlay.Visibility = Visibility.Collapsed;
+            }
+            cts.Dispose();
         }
     }
 
@@ -1566,11 +1885,9 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (GeminiWebView.CoreWebView2 is { } core)
+            if (GeminiWebView.CoreWebView2 is not null)
             {
-                _lastGeminiRefreshUtc = DateTime.UtcNow;
-                core.Reload();
-                ShowStatusToast("Refreshing Gemini...");
+                await ReloadGeminiWithModernSplashAsync(checkSafetyFirst: false, reason: "manual-refresh");
             }
         }
         catch (Exception ex)
@@ -1717,6 +2034,7 @@ public partial class MainWindow : Window
     {
         UpdateMaximizedChromeState();
         ApplyDwmFrame();
+        SyncSplashOverlayBounds();
 
         if (!_isTransitioning && _mode == WindowMode.Full && WindowState != WindowState.Minimized)
         {
@@ -1727,6 +2045,7 @@ public partial class MainWindow : Window
 
     private void Window_LocationChanged(object? sender, EventArgs e)
     {
+        SyncSplashOverlayBounds();
         if (_isTransitioning || !IsLoaded || WindowState != WindowState.Normal) return;
 
         if (_mode == WindowMode.Full)
@@ -1738,6 +2057,7 @@ public partial class MainWindow : Window
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        SyncSplashOverlayBounds();
         if (_isTransitioning || !IsLoaded || WindowState != WindowState.Normal) return;
 
         if (_mode == WindowMode.Full && Width >= 640 && Height >= 480)
@@ -1776,14 +2096,11 @@ public partial class MainWindow : Window
 
         try { CancelVoicePolling(); } catch { }
         try { CancelPillStreamPolling(); } catch { }
-        try { CancelPendingWakeRefresh(); } catch { }
         try { _statusToastTimer.Stop(); } catch { }
-        try { _backgroundRefreshTimer.Stop(); } catch { }
-        try { SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch; } catch { }
-        try { SystemEvents.PowerModeChanged -= SystemEvents_PowerModeChanged; } catch { }
         try { StopAgentIdleAutoStopTimer(); } catch { }
         try { _hwndSource?.RemoveHook(WindowProc); } catch { }
         try { _pillWindow.Close(); } catch { }
+        try { DisposeSplashOverlay(); } catch { }
         try { DisposeTransitionOverlay(); } catch { }
         try { _hotkeyService.Dispose(); } catch { }
         try { _cssManager.Dispose(); } catch { }

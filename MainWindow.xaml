@@ -355,12 +355,6 @@
 
                         <Button Style="{StaticResource HeaderToolButtonStyle}"
                                 Margin="2,0,0,0"
-                                Content="&#xE944;"
-                                ToolTip="Compact Floating Mini-Chat"
-                                Click="SwitchToMini_Click" />
-
-                        <Button Style="{StaticResource HeaderToolButtonStyle}"
-                                Margin="2,0,0,0"
                                 Content="&#xE70F;"
                                 ToolTip="Edit custom.css"
                                 Click="EditCss_Click" />
@@ -409,17 +403,57 @@
                               DefaultBackgroundColor="Black"
                               PreviewKeyDown="AgentWebView_PreviewKeyDown" />
 
-                <!-- Subtle Dark Loading Overlay (hidden once WebView2 completes first navigation) -->
+                <!-- Modern Dark Splash Overlay (shown before WebView2 HWND initializes and on pre-show frame 0) -->
                 <Border x:Name="LoadingOverlay"
                         Background="#000000"
                         IsHitTestVisible="False">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Viewbox Width="34" Height="34" Margin="0,0,0,12">
-                            <Path Fill="{StaticResource AccentBrush}"
-                                  Data="M 12,1 C 12,7 17,12 23,12 C 17,12 12,17 12,23 C 12,17 7,12 1,12 C 7,12 12,7 12,1 Z" />
-                        </Viewbox>
+                        <Grid Width="132" Height="132" HorizontalAlignment="Center">
+                            <Ellipse Width="132" Height="132" Opacity="0.55">
+                                <Ellipse.Fill>
+                                    <RadialGradientBrush>
+                                        <GradientStop Color="#484E8BFF" Offset="0.0" />
+                                        <GradientStop Color="#229B72CB" Offset="0.48" />
+                                        <GradientStop Color="#00000000" Offset="1.0" />
+                                    </RadialGradientBrush>
+                                </Ellipse.Fill>
+                            </Ellipse>
+                            <Viewbox Width="52" Height="52" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Path Data="M 12,1 C 12,7 17,12 23,12 C 17,12 12,17 12,23 C 12,17 7,12 1,12 C 7,12 12,7 12,1 Z">
+                                    <Path.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#4E8BFF" Offset="0.0" />
+                                            <GradientStop Color="#9B72CB" Offset="0.52" />
+                                            <GradientStop Color="#A8C7FA" Offset="1.0" />
+                                        </LinearGradientBrush>
+                                    </Path.Fill>
+                                </Path>
+                            </Viewbox>
+                        </Grid>
+                        <Border Width="96"
+                                Height="3"
+                                Margin="0,10,0,0"
+                                CornerRadius="1.5"
+                                Background="#18FFFFFF"
+                                ClipToBounds="True"
+                                HorizontalAlignment="Center">
+                            <Border Width="40"
+                                    Height="3"
+                                    CornerRadius="1.5"
+                                    HorizontalAlignment="Left">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                        <GradientStop Color="#00A8C7FA" Offset="0.0" />
+                                        <GradientStop Color="#FFA8C7FA" Offset="0.5" />
+                                        <GradientStop Color="#00A8C7FA" Offset="1.0" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Border>
                         <TextBlock x:Name="LoadingStatusText"
-                                   Text="Loading Gemini..."
+                                   Text=""
+                                   Visibility="Collapsed"
+                                   Margin="0,16,0,0"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="13.5"
                                    Foreground="#9AA0A6"

@@ -64,6 +64,13 @@ public partial class PillWindow : Window
 
     private readonly AppSettings _settings;
     private readonly ObservableCollection<AttachmentChipViewModel> _attachments = new();
+    private readonly MicLevelMonitor _micLevelMonitor = new();
+    private readonly DispatcherTimer _voiceWaveTimer;
+    private readonly Border[] _voiceWaveBars;
+    private double _voiceWavePhase;
+    private double _smoothedMicLevel;
+    private bool _isVoiceListening;
+    private DateTime _lastShownUtc = DateTime.MinValue;
     private IntPtr _hwnd = IntPtr.Zero;
     private bool _isCapturingScreen;
     private bool _isOpeningFileDialog;
@@ -96,6 +103,21 @@ public partial class PillWindow : Window
 
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
 
+        _voiceWaveBars = new[]
+        {
+            VoiceWaveBar0,
+            VoiceWaveBar1,
+            VoiceWaveBar2,
+            VoiceWaveBar3,
+            VoiceWaveBar4,
+            VoiceWaveBar5,
+            VoiceWaveBar6,
+            VoiceWaveBar7,
+            VoiceWaveBar8
+        };
+        _voiceWaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        _voiceWaveTimer.Tick += OnVoiceWaveTick;
+
         AttachmentsItemsControl.ItemsSource = _attachments;
         _attachments.CollectionChanged += (_, _) => OnAttachmentsChanged();
 
@@ -108,7 +130,13 @@ public partial class PillWindow : Window
 
         LocationChanged += PillWindow_LocationChanged;
         SizeChanged += PillWindow_SizeChanged;
+        Deactivated += PillWindow_Deactivated;
         Closing += PillWindow_Closing;
+        Closed += (_, _) =>
+        {
+            _voiceWaveTimer.Stop();
+            _micLevelMonitor.Dispose();
+        };
 
         UpdatePromptDirectionAndFont();
         UpdateSendButtonState();
@@ -123,6 +151,7 @@ public partial class PillWindow : Window
 
     public void ShowAndFocus()
     {
+        _lastShownUtc = DateTime.UtcNow;
         _isProgrammaticPositioning = true;
         try
         {
@@ -162,6 +191,24 @@ public partial class PillWindow : Window
         {
             Hide();
         }
+    }
+
+    private void PillWindow_Deactivated(object? sender, EventArgs e)
+    {
+        if (!IsVisible ||
+            _isCapturingScreen ||
+            _isOpeningFileDialog ||
+            _isVoiceListening ||
+            _isDragging ||
+            _isProgrammaticPositioning)
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow - _lastShownUtc < TimeSpan.FromMilliseconds(180))
+            return;
+
+        HidePill();
     }
 
     private void PositionOnActiveMonitor()
@@ -590,17 +637,45 @@ public partial class PillWindow : Window
     public void BeginVoiceListening()
     {
         _voiceBannerVersion++;
+        _isVoiceListening = true;
         ShowAndFocus();
         PromptTextBox.Clear();
-        VoiceStatusLabel.Text = "Listening... release Copilot key to send";
+        VoiceStatusLabel.Visibility = Visibility.Collapsed;
+        VoiceStatusLabel.Text = string.Empty;
+        VoiceWaveformPanel.Visibility = Visibility.Visible;
+        VoiceWaveformPanel.Opacity = 1.0;
         VoiceListeningBanner.Visibility = Visibility.Visible;
 
-        var pulse = new DoubleAnimation(1.0, 0.25, TimeSpan.FromMilliseconds(550))
+        _micLevelMonitor.Reset();
+        _voiceWavePhase = 0;
+        _smoothedMicLevel = 0.15;
+        _voiceWaveTimer.Start();
+    }
+
+    private void OnVoiceWaveTick(object? sender, EventArgs e)
+    {
+        _voiceWavePhase += 0.34;
+
+        // Read live WASAPI microphone peak (0..1) and amplify speaking range smoothly
+        double rawPeak = _micLevelMonitor.GetPeakLevel();
+        double targetLevel = Math.Clamp(rawPeak * 3.5, 0.0, 1.0);
+        double smoothing = targetLevel > _smoothedMicLevel ? 0.58 : 0.22;
+        _smoothedMicLevel += (targetLevel - _smoothedMicLevel) * smoothing;
+
+        // Symmetric bell profile so center bars peak tallest like a liquid Gemini voice wave
+        ReadOnlySpan<double> weights = stackalloc double[] { 0.38, 0.58, 0.78, 0.94, 1.0, 0.94, 0.78, 0.58, 0.38 };
+
+        for (int i = 0; i < _voiceWaveBars.Length; i++)
         {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever
-        };
-        VoicePulseDot.BeginAnimation(OpacityProperty, pulse);
+            double wave = 0.5 + 0.5 * Math.Sin(_voiceWavePhase + i * 0.85);
+            double harmonic = 0.5 + 0.5 * Math.Sin(_voiceWavePhase * 1.65 - i * 0.62);
+            double motion = 0.62 * wave + 0.38 * harmonic;
+
+            // Gentle idle ripple when quiet + expressive live bounce when speaking
+            double idleHeight = 4.0 + 4.5 * motion * weights[i];
+            double voiceBoost = _smoothedMicLevel * 15.5 * (0.42 + 0.58 * motion) * weights[i];
+            _voiceWaveBars[i].Height = Math.Clamp(idleHeight + voiceBoost, 3.5, 24.0);
+        }
     }
 
     public void UpdateVoiceTranscript(string transcript)
@@ -647,11 +722,13 @@ public partial class PillWindow : Window
     public async void EndVoiceListeningWithoutSend(string? notice = null)
     {
         int version = ++_voiceBannerVersion;
+        _isVoiceListening = false;
         if (!string.IsNullOrWhiteSpace(notice))
         {
-            VoicePulseDot.BeginAnimation(OpacityProperty, null);
-            VoicePulseDot.Opacity = 0.6;
+            _voiceWaveTimer.Stop();
+            VoiceWaveformPanel.Visibility = Visibility.Collapsed;
             VoiceStatusLabel.Text = notice;
+            VoiceStatusLabel.Visibility = Visibility.Visible;
             await Task.Delay(1400);
             if (_voiceBannerVersion != version)
                 return;
@@ -663,8 +740,16 @@ public partial class PillWindow : Window
 
     private void StopVoiceBanner()
     {
-        VoicePulseDot.BeginAnimation(OpacityProperty, null);
-        VoicePulseDot.Opacity = 1.0;
+        _isVoiceListening = false;
+        _voiceWaveTimer.Stop();
+        VoiceWaveformPanel.Visibility = Visibility.Visible;
+        VoiceWaveformPanel.Opacity = 1.0;
+        VoiceStatusLabel.Visibility = Visibility.Collapsed;
+        VoiceStatusLabel.Text = string.Empty;
+        foreach (var bar in _voiceWaveBars)
+        {
+            bar.Height = 4.0;
+        }
         VoiceListeningBanner.Visibility = Visibility.Collapsed;
     }
 

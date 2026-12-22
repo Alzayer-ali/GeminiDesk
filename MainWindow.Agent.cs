@@ -408,6 +408,10 @@ public partial class MainWindow
         {
             _contentView = target;
             bool isAgent = target == ContentViewMode.Agent;
+            if (isAgent)
+            {
+                CancelAndHideSplashOverlay();
+            }
 
             if (!isAgent)
             {

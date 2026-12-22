@@ -536,33 +536,35 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <!-- Sleek Push-to-Talk Voice Listening Pill Banner (shown ONLY while holding Copilot key) -->
-                            <Border x:Name="VoiceListeningBanner"
-                                    Grid.Row="0"
-                                    Visibility="Collapsed"
-                                    Background="#26EF5350"
-                                    BorderBrush="#55EF5350"
-                                    BorderThickness="1"
-                                    CornerRadius="12"
-                                    Padding="10,5"
-                                    Margin="0,0,0,8"
-                                    HorizontalAlignment="Left">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse x:Name="VoicePulseDot"
-                                             Width="8"
-                                             Height="8"
-                                             Fill="#FF5C5C"
-                                             Margin="0,0,8,0"
-                                             VerticalAlignment="Center" />
-                                    <TextBlock x:Name="VoiceStatusLabel"
-                                               Text="Listening... release Copilot key to send"
-                                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                                               FontSize="12.5"
-                                               FontWeight="SemiBold"
-                                               Foreground="#FFD4D4"
-                                               VerticalAlignment="Center" />
+                            <!-- Borderless Live Voice Waveform (shown ONLY while holding Copilot key) -->
+                            <Grid x:Name="VoiceListeningBanner"
+                                  Grid.Row="0"
+                                  Visibility="Collapsed"
+                                  Margin="2,0,0,8"
+                                  HorizontalAlignment="Left">
+                                <StackPanel x:Name="VoiceWaveformPanel"
+                                            Orientation="Horizontal"
+                                            Height="24"
+                                            VerticalAlignment="Center">
+                                    <Border x:Name="VoiceWaveBar0" Width="3" Height="4" CornerRadius="1.5" Background="#4E8BFF" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar1" Width="3" Height="7" CornerRadius="1.5" Background="#6C9BFF" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar2" Width="3" Height="11" CornerRadius="1.5" Background="#8AB4F8" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar3" Width="3" Height="15" CornerRadius="1.5" Background="#9B72CB" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar4" Width="3" Height="18" CornerRadius="1.5" Background="#C58AF9" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar5" Width="3" Height="15" CornerRadius="1.5" Background="#9B72CB" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar6" Width="3" Height="11" CornerRadius="1.5" Background="#8AB4F8" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar7" Width="3" Height="7" CornerRadius="1.5" Background="#6C9BFF" VerticalAlignment="Center" Margin="0,0,3.5,0" />
+                                    <Border x:Name="VoiceWaveBar8" Width="3" Height="4" CornerRadius="1.5" Background="#4E8BFF" VerticalAlignment="Center" />
                                 </StackPanel>
-                            </Border>
+                                <TextBlock x:Name="VoiceStatusLabel"
+                                           Text=""
+                                           Visibility="Collapsed"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="12.5"
+                                           FontWeight="Medium"
+                                           Foreground="#9AA0A6"
+                                           VerticalAlignment="Center" />
+                            </Grid>
 
                             <!-- Input Row: Input + Top-Right Diagonal Expand Icon (hidden when ExpandedHeaderBar is shown) -->
                             <Grid Grid.Row="1">

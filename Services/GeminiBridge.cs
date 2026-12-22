@@ -907,6 +907,96 @@ public sealed class GeminiBridge
     }
 
     /// <summary>
+    /// Synchronously checks whether the attached WebView2 is currently on gemini.google.com.
+    /// </summary>
+    public bool IsOnGeminiHost()
+    {
+        if (_webView is null) return false;
+        string currentUri = _webView.Source ?? string.Empty;
+        return Uri.TryCreate(currentUri, UriKind.Absolute, out var uri) &&
+               uri.Host.Equals("gemini.google.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Checks whether the Gemini SPA has finished hydrating and is ready to be revealed
+    /// from behind the splash overlay without visible lag or layout jump.
+    /// Returns "ready", "auth" (if on a sign-in/non-Gemini page so overlay should reveal immediately),
+    /// or "loading".
+    /// </summary>
+    public async Task<string> CheckPageReadyForRevealAsync()
+    {
+        if (_webView is null)
+            return "loading";
+
+        string currentUri = _webView.Source ?? string.Empty;
+        if (Uri.TryCreate(currentUri, UriKind.Absolute, out var uri))
+        {
+            if (!uri.Host.Equals("gemini.google.com", StringComparison.OrdinalIgnoreCase))
+            {
+                // Sign-in page, account chooser, consent screen, etc. -> reveal immediately.
+                return "auth";
+            }
+        }
+
+        const string script = """
+            (() => {
+                if (document.readyState !== 'complete') return 'loading';
+
+                // Check for visible prompt editor (means Angular SPA has hydrated)
+                const editorSelectors = [
+                    'rich-textarea .ql-editor',
+                    'div.ql-editor[contenteditable="true"]',
+                    'div[contenteditable="true"][role="textbox"]',
+                    'textarea[aria-label]',
+                    'rich-textarea [contenteditable="true"]'
+                ];
+                let editorVisible = false;
+                for (const sel of editorSelectors) {
+                    try {
+                        const el = document.querySelector(sel);
+                        if (el) {
+                            const r = el.getBoundingClientRect();
+                            if (r.width > 40 && r.height > 12) {
+                                editorVisible = true;
+                                break;
+                            }
+                        }
+                    } catch { }
+                }
+                if (!editorVisible) return 'loading';
+
+                // Ensure main shell & custom CSS are applied so there is no style flash
+                const hasShell = !!document.querySelector('chat-window, bard-sidenav, input-area-container, main');
+                if (!hasShell) return 'loading';
+
+                const hasCustomCss = !!document.getElementById('geminidesk-custom-css');
+                if (!hasCustomCss) {
+                    if (typeof window.__geminiDeskApplyCss === 'function' && window.__geminiDeskCssText) {
+                        try { window.__geminiDeskApplyCss(window.__geminiDeskCssText); } catch { }
+                    }
+                }
+
+                if (typeof window.__geminiDeskMarkDom === 'function') {
+                    try { window.__geminiDeskMarkDom(); } catch { }
+                }
+
+                return 'ready';
+            })();
+            """;
+
+        try
+        {
+            string raw = await _webView.ExecuteScriptAsync(script);
+            string status = JsonSerializer.Deserialize<string>(raw) ?? string.Empty;
+            return string.IsNullOrWhiteSpace(status) ? "loading" : status;
+        }
+        catch
+        {
+            return "loading";
+        }
+    }
+
+    /// <summary>
     /// Checks whether it is safe to silently reload the hidden Gemini page in the background.
     /// Allows reload even when plain text is typed (Gemini persists drafts locally),
     /// but blocks if Gemini is actively generating a response, has unsent attachments,
