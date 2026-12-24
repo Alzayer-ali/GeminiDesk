@@ -24,6 +24,7 @@ public sealed class TrayService : IDisposable
     public event Action? OpenFullWindowRequested;
     public event Action? OpenAgentModeRequested;
     public event Action? QuickAskPillRequested;
+    public event Action? OpenSettingsRequested;
     public event Action<bool>? CustomShortcutToggled;
     public event Action? ChangeShortcutRequested;
     public event Action<bool>? CopilotKeyToggled;
@@ -39,7 +40,8 @@ public sealed class TrayService : IDisposable
         bool copilotKeyEnabled = true,
         bool customShortcutEnabled = true,
         string customShortcut = HotkeyService.DefaultQuickAskShortcut,
-        bool autoRefreshOnOpen = true)
+        bool autoRefreshOnOpen = true,
+        bool visible = true)
     {
         string displayShortcut = string.IsNullOrWhiteSpace(customShortcut)
             ? HotkeyService.DefaultQuickAskShortcut
@@ -102,6 +104,9 @@ public sealed class TrayService : IDisposable
             StartWithWindowsToggled?.Invoke(_autostartItem.Checked);
         };
 
+        var openSettingsItem = new WinForms.ToolStripMenuItem("Settings...");
+        openSettingsItem.Click += (_, _) => OpenSettingsRequested?.Invoke();
+
         var checkUpdatesItem = new WinForms.ToolStripMenuItem($"Check for Updates... (v{UpdateService.GetCurrentVersionString()})");
         checkUpdatesItem.Click += (_, _) => CheckForUpdatesRequested?.Invoke();
 
@@ -122,6 +127,7 @@ public sealed class TrayService : IDisposable
         _menu.Items.Add(chromeExtItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(_autostartItem);
+        _menu.Items.Add(openSettingsItem);
         _menu.Items.Add(checkUpdatesItem);
         _menu.Items.Add(new WinForms.ToolStripSeparator());
         _menu.Items.Add(quitItem);
@@ -138,7 +144,7 @@ public sealed class TrayService : IDisposable
             Text = $"GeminiDesk — Quick Ask ({displayShortcut})",
             Icon = _ownedIcon ?? Drawing.SystemIcons.Application,
             ContextMenuStrip = _menu,
-            Visible = true
+            Visible = visible
         };
 
         _notifyIcon.MouseClick += (_, e) =>
@@ -148,6 +154,25 @@ public sealed class TrayService : IDisposable
                 OpenFullWindowRequested?.Invoke();
             }
         };
+    }
+
+    public void SetVisible(bool visible)
+    {
+        if (_disposed) return;
+        try
+        {
+            _notifyIcon.Visible = visible;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Warn($"Tray visibility toggle failed: {ex.Message}");
+        }
+    }
+
+    public void UpdateAutoRefreshState(bool enabled)
+    {
+        if (_disposed) return;
+        _autoRefreshItem.Checked = enabled;
     }
 
     public void UpdateShortcutState(bool copilotKeyEnabled, bool customShortcutEnabled, string customShortcut)

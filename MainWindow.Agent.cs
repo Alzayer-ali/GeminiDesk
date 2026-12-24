@@ -191,6 +191,16 @@ public partial class MainWindow
                 await _geminiBridge.NavigateNewChatAsync();
                 ShowStatusToast("New chat");
             }
+            else if (type == "theme_changed")
+            {
+                string theme = root.TryGetProperty("theme", out var thEl) ? (thEl.GetString() ?? "dark") : "dark";
+                bool isLight = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase);
+                ApplyAppTheme(isLight, persist: true);
+            }
+            else if (type == "open_settings")
+            {
+                OpenSettingsModal();
+            }
             else if (type == "escape_pressed" && _mode == WindowMode.MiniChat)
             {
                 HideToTray();
@@ -595,7 +605,7 @@ public partial class MainWindow
             if (_agentWebViewInitialized)
                 return;
 
-            AgentWebView.DefaultBackgroundColor = DrawingColor.Black;
+            AgentWebView.DefaultBackgroundColor = _isLightTheme ? DrawingColor.White : DrawingColor.Black;
 
             var env = _sharedWebViewEnv;
             if (env is null)
@@ -644,7 +654,7 @@ public partial class MainWindow
             }
 
             _agentWebViewInitialized = true;
-            core.Navigate($"https://{AgentVirtualHostName}/index.html");
+            core.Navigate($"https://{AgentVirtualHostName}/index.html?theme={(_isLightTheme ? "light" : "dark")}");
 
             AppLogger.Info("AgentWebView initialized and navigated to Agent UI.");
         }
@@ -822,6 +832,7 @@ public partial class MainWindow
                 case "ui_ready":
                     _agentUiReady = true;
                     _agentUiReadyTcs?.TrySetResult(true);
+                    PostToAgentUi(new { type = "set_theme", theme = _isLightTheme ? "light" : "dark" });
                     if (!string.IsNullOrWhiteSpace(_pendingAgentSessionToLoad))
                     {
                         string sid = _pendingAgentSessionToLoad;

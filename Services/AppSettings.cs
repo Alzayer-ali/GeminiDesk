@@ -15,6 +15,7 @@ public sealed class AppSettings
     public bool EnableCustomShortcut { get; set; } = true;
     public string QuickAskShortcut { get; set; } = "Alt+Space";
     public bool AutoRefreshOnOpen { get; set; } = true;
+    public bool RunInBackground { get; set; } = true;
 
     public double FullWidth { get; set; } = 1280;
     public double FullHeight { get; set; } = 860;
@@ -30,6 +31,7 @@ public sealed class AppSettings
     public double? PillTop { get; set; }
 
     public double ZoomFactor { get; set; } = 1.0;
+    public string Theme { get; set; } = "dark";
 
     public string? AgentWorkspaceDir { get; set; }
     public string? AgentModel { get; set; }

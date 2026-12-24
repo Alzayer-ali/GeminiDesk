@@ -326,16 +326,16 @@ public static class NativeMethods
     }
 
     /// <summary>
-    /// Enables Windows 11 Immersive Dark Mode and native DWM rounded corners on the given window handle.
+    /// Enables Windows 11 Immersive Dark/Light Mode and native DWM rounded corners on the given window handle.
     /// </summary>
-    public static void ApplyDarkModeAndRoundedCorners(IntPtr hwnd, bool rounded = true, uint? borderColorBgr = null)
+    public static void ApplyDarkModeAndRoundedCorners(IntPtr hwnd, bool rounded = true, uint? borderColorBgr = null, bool darkMode = true)
     {
         if (hwnd == IntPtr.Zero) return;
 
         try
         {
-            int darkMode = 1;
-            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref darkMode, sizeof(int));
+            int useDark = darkMode ? 1 : 0;
+            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int));
 
             int cornerPreference = rounded ? DWMWCP_ROUND : DWMWCP_DONOTROUND;
             DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPreference, sizeof(int));

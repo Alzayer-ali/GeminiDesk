@@ -5,13 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GeminiDesk Agent</title>
   <link rel="stylesheet" href="style.css" />
+  <script>
+    (() => {
+      try {
+        const t = new URLSearchParams(location.search).get('theme');
+        if (t === 'light') {
+          document.documentElement.setAttribute('data-theme', 'light');
+        }
+      } catch (_) {}
+    })();
+  </script>
 </head>
 <body class="dark-theme">
+  <script>
+    if (document.documentElement.getAttribute('data-theme') === 'light') {
+      document.body.classList.remove('dark-theme');
+      document.body.classList.add('light-theme');
+    }
+  </script>
   <div id="app" class="app-shell">
     <!-- Responsive Mini-Chat Drawer Backdrop -->
     <div id="sidebarBackdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
 
-    <!-- Left Sidebar (#0F1014 — 100% pixel-matched to Gemini Web sidebar) -->
+    <!-- Left Sidebar (Single native morphing floating card: Open 288px <-> Closed 56px, exact same icons & order) -->
     <aside id="sidebar" class="sidebar">
       <!-- Top Brand Row: 4-color Gemini Spark + Gemini | Search + Sidebar Collapse -->
       <div class="sidebar-brand-row">

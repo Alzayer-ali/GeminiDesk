@@ -31,17 +31,29 @@
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!-- Color Palette -->
-        <SolidColorBrush x:Key="ChromeHeaderBrush" Color="#0F1014" />
-        <SolidColorBrush x:Key="ChromeBorderBrush" Color="#0F1014" />
+        <!-- Dynamic Color Palette (updated live for Dark / Light Mode) -->
+        <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#000000" />
+        <SolidColorBrush x:Key="ChromeHeaderBrush" Color="#000000" />
+        <SolidColorBrush x:Key="ChromeBorderBrush" Color="#000000" />
+        <SolidColorBrush x:Key="TitleForegroundBrush" Color="#D7DADC" />
+        <SolidColorBrush x:Key="HeaderButtonForegroundBrush" Color="#B8BBC2" />
+        <SolidColorBrush x:Key="HeaderButtonHoverBgBrush" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="HeaderButtonHoverFgBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="HeaderButtonPressedBgBrush" Color="#24FFFFFF" />
+        <SolidColorBrush x:Key="HeaderDividerBrush" Color="#1AFFFFFF" />
         <SolidColorBrush x:Key="AccentBrush" Color="#A8C7FA" />
         <SolidColorBrush x:Key="AccentTintBrush" Color="#1F2F46" />
+        <SolidColorBrush x:Key="TooltipBackgroundBrush" Color="#252729" />
+        <SolidColorBrush x:Key="TooltipForegroundBrush" Color="#E8EAED" />
+        <SolidColorBrush x:Key="TooltipBorderBrush" Color="#3E4145" />
+        <SolidColorBrush x:Key="LoadingTrackBrush" Color="#18FFFFFF" />
+        <SolidColorBrush x:Key="LoadingStatusBrush" Color="#9AA0A6" />
 
         <!-- Tooltip Style -->
         <Style TargetType="ToolTip">
-            <Setter Property="Background" Value="#252729" />
-            <Setter Property="Foreground" Value="#E8EAED" />
-            <Setter Property="BorderBrush" Value="#3E4145" />
+            <Setter Property="Background" Value="{DynamicResource TooltipBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TooltipForegroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TooltipBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,5" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
@@ -56,7 +68,7 @@
             <Setter Property="MinWidth" Value="28" />
             <Setter Property="Padding" Value="6,0" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#B8BBC2" />
+            <Setter Property="Foreground" Value="{DynamicResource HeaderButtonForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="13" />
@@ -75,12 +87,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HeaderButtonHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HeaderButtonHoverFgBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HeaderButtonPressedBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HeaderButtonHoverFgBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -94,7 +106,7 @@
             <Setter Property="Height" Value="28" />
             <Setter Property="Width" Value="28" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#B8BBC2" />
+            <Setter Property="Foreground" Value="{DynamicResource HeaderButtonForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="13" />
@@ -112,12 +124,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HeaderButtonHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HeaderButtonHoverFgBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentTintBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentTintBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -131,7 +143,7 @@
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="36" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#B8BBC2" />
+            <Setter Property="Foreground" Value="{DynamicResource HeaderButtonForegroundBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="10" />
@@ -147,12 +159,12 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HeaderButtonHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HeaderButtonHoverFgBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HeaderButtonPressedBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HeaderButtonHoverFgBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -189,10 +201,10 @@
 
     <!-- Root container: Padding adjusts to 7px when Maximized to prevent Windows 11 border clipping -->
     <Border x:Name="RootFrameBorder"
-            Background="#000000"
+            Background="{DynamicResource WindowBackgroundBrush}"
             Padding="0">
         <!-- MINI-CHAT & FULL DESKTOP WINDOW VIEW (Persistent WebView2) -->
-        <Grid x:Name="WebShellView" Background="#000000">
+        <Grid x:Name="WebShellView" Background="{DynamicResource WindowBackgroundBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -203,8 +215,9 @@
                     Grid.Row="0"
                     Height="38"
                     Visibility="Collapsed"
-                    Background="{StaticResource ChromeHeaderBrush}"
-                    BorderThickness="0">
+                    Background="{DynamicResource ChromeHeaderBrush}"
+                    BorderBrush="{DynamicResource ChromeBorderBrush}"
+                    BorderThickness="0,0,0,1">
                 <Grid Margin="10,0,8,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -215,14 +228,14 @@
                     <!-- Left: Gemini Spark + Title + New Chat + Back to Pill -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                         <Viewbox Width="15" Height="15" Margin="2,0,7,0">
-                            <Path Fill="{StaticResource AccentBrush}"
+                            <Path Fill="{DynamicResource AccentBrush}"
                                   Data="M 12,1 C 12,7 17,12 23,12 C 17,12 12,17 12,23 C 12,17 7,12 1,12 C 7,12 12,7 12,1 Z" />
                         </Viewbox>
                         <TextBlock Text="GeminiDesk"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="12.5"
                                    FontWeight="SemiBold"
-                                   Foreground="#D7DADC"
+                                   Foreground="{DynamicResource TitleForegroundBrush}"
                                    VerticalAlignment="Center"
                                    Margin="0,0,8,0" />
 
@@ -246,7 +259,7 @@
                                Grid.Column="1"
                                FontFamily="Segoe UI Variable Text, Segoe UI"
                                FontSize="11.5"
-                               Foreground="{StaticResource AccentBrush}"
+                               Foreground="{DynamicResource AccentBrush}"
                                VerticalAlignment="Center"
                                HorizontalAlignment="Center"
                                Opacity="0"
@@ -284,6 +297,13 @@
 
                         <Button Style="{StaticResource HeaderToolButtonStyle}"
                                 Margin="2,0,0,0"
+                                Content="&#xE713;"
+                                ToolTip="Settings (Ctrl+,)"
+                                Click="OpenSettings_Click" />
+
+                        <Button x:Name="MiniCloseButton"
+                                Style="{StaticResource HeaderToolButtonStyle}"
+                                Margin="2,0,0,0"
                                 Content="&#xE8BB;"
                                 ToolTip="Hide to Tray (Esc)"
                                 Click="HideToTray_Click" />
@@ -296,8 +316,9 @@
                     Grid.Row="0"
                     Height="36"
                     Visibility="Collapsed"
-                    Background="{StaticResource ChromeHeaderBrush}"
-                    BorderThickness="0">
+                    Background="{DynamicResource ChromeHeaderBrush}"
+                    BorderBrush="{DynamicResource ChromeBorderBrush}"
+                    BorderThickness="0,0,0,1">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -308,20 +329,20 @@
                     <!-- Left: Gemini Spark + Title + Status -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                         <Viewbox Width="15" Height="15" Margin="0,0,8,0">
-                            <Path Fill="{StaticResource AccentBrush}"
+                            <Path Fill="{DynamicResource AccentBrush}"
                                   Data="M 12,1 C 12,7 17,12 23,12 C 17,12 12,17 12,23 C 12,17 7,12 1,12 C 7,12 12,7 12,1 Z" />
                         </Viewbox>
                         <TextBlock Text="GeminiDesk"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="12.5"
                                    FontWeight="SemiBold"
-                                   Foreground="#D7DADC"
+                                   Foreground="{DynamicResource TitleForegroundBrush}"
                                    VerticalAlignment="Center" />
 
                         <TextBlock x:Name="FullStatusText"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="11.5"
-                                   Foreground="{StaticResource AccentBrush}"
+                                   Foreground="{DynamicResource AccentBrush}"
                                    VerticalAlignment="Center"
                                    Margin="14,0,0,0"
                                    Opacity="0"
@@ -360,15 +381,22 @@
                                 Click="EditCss_Click" />
 
                         <Button Style="{StaticResource HeaderToolButtonStyle}"
-                                Margin="2,0,6,0"
+                                Margin="2,0,0,0"
                                 Content="&#xE72C;"
                                 ToolTip="Refresh Page (Ctrl+R)"
                                 Click="RefreshPage_Click" />
 
+                        <Button x:Name="SettingsButton"
+                                Style="{StaticResource HeaderToolButtonStyle}"
+                                Margin="2,0,6,0"
+                                Content="&#xE713;"
+                                ToolTip="Settings (Ctrl+,)"
+                                Click="OpenSettings_Click" />
+
                         <!-- Subtle Divider -->
                         <Border Width="1"
                                 Height="14"
-                                Background="#1AFFFFFF"
+                                Background="{DynamicResource HeaderDividerBrush}"
                                 VerticalAlignment="Center"
                                 Margin="0,0,4,0" />
 
@@ -384,7 +412,8 @@
                                 ToolTip="Maximize"
                                 Click="MaximizeRestore_Click" />
 
-                        <Button Style="{StaticResource CaptionCloseButtonStyle}"
+                        <Button x:Name="FullCloseButton"
+                                Style="{StaticResource CaptionCloseButtonStyle}"
                                 Content="&#xE8BB;"
                                 ToolTip="Hide to System Tray"
                                 Click="HideToTray_Click" />
@@ -393,7 +422,7 @@
             </Border>
 
             <!-- Persistent WebView2 Hosts (Web default + Lazy Agent WebView2) -->
-            <Grid x:Name="WebViewContainer" Grid.Row="1" Background="#000000">
+            <Grid x:Name="WebViewContainer" Grid.Row="1" Background="{DynamicResource WindowBackgroundBrush}">
                 <wv2:WebView2 x:Name="GeminiWebView"
                               DefaultBackgroundColor="Black"
                               PreviewKeyDown="GeminiWebView_PreviewKeyDown" />
@@ -403,9 +432,9 @@
                               DefaultBackgroundColor="Black"
                               PreviewKeyDown="AgentWebView_PreviewKeyDown" />
 
-                <!-- Modern Dark Splash Overlay (shown before WebView2 HWND initializes and on pre-show frame 0) -->
+                <!-- Modern Adaptive Splash Overlay (shown before WebView2 HWND initializes and on pre-show frame 0) -->
                 <Border x:Name="LoadingOverlay"
-                        Background="#000000"
+                        Background="{DynamicResource WindowBackgroundBrush}"
                         IsHitTestVisible="False">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Grid Width="132" Height="132" HorizontalAlignment="Center">
@@ -434,7 +463,7 @@
                                 Height="3"
                                 Margin="0,10,0,0"
                                 CornerRadius="1.5"
-                                Background="#18FFFFFF"
+                                Background="{DynamicResource LoadingTrackBrush}"
                                 ClipToBounds="True"
                                 HorizontalAlignment="Center">
                             <Border Width="40"
@@ -456,7 +485,7 @@
                                    Margin="0,16,0,0"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="13.5"
-                                   Foreground="#9AA0A6"
+                                   Foreground="{DynamicResource LoadingStatusBrush}"
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap"

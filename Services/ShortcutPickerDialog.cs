@@ -17,7 +17,7 @@ public sealed class ShortcutPickerDialog : Window
 
     public string SelectedShortcut => _recordedShortcut;
 
-    public ShortcutPickerDialog(string currentShortcut)
+    public ShortcutPickerDialog(string currentShortcut, bool isLightTheme = false)
     {
         _recordedShortcut = string.IsNullOrWhiteSpace(currentShortcut)
             ? HotkeyService.DefaultQuickAskShortcut
@@ -29,8 +29,8 @@ public sealed class ShortcutPickerDialog : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true;
-        Background = new SolidColorBrush(Color.FromRgb(17, 19, 24));
-        Foreground = new SolidColorBrush(Color.FromRgb(240, 244, 249));
+        Background = new SolidColorBrush(isLightTheme ? Color.FromRgb(248, 250, 252) : Color.FromRgb(17, 19, 24));
+        Foreground = new SolidColorBrush(isLightTheme ? Color.FromRgb(31, 31, 31) : Color.FromRgb(240, 244, 249));
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
         var root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
@@ -47,15 +47,15 @@ public sealed class ShortcutPickerDialog : Window
         {
             Text = "Use at least one modifier (Alt, Ctrl, Shift, or Win) + a key.",
             FontSize = 12.5,
-            Foreground = new SolidColorBrush(Color.FromRgb(154, 160, 166)),
+            Foreground = new SolidColorBrush(isLightTheme ? Color.FromRgb(95, 99, 104) : Color.FromRgb(154, 160, 166)),
             Margin = new Thickness(0, 0, 0, 14)
         };
         root.Children.Add(_hintText);
 
         var previewBorder = new Border
         {
-            Background = new SolidColorBrush(Color.FromRgb(26, 30, 38)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
+            Background = new SolidColorBrush(isLightTheme ? Color.FromRgb(255, 255, 255) : Color.FromRgb(26, 30, 38)),
+            BorderBrush = new SolidColorBrush(isLightTheme ? Color.FromRgb(26, 115, 232) : Color.FromRgb(59, 130, 246)),
             BorderThickness = new Thickness(1.5),
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14, 12, 14, 12),
@@ -68,19 +68,22 @@ public sealed class ShortcutPickerDialog : Window
             FontSize = 18,
             FontWeight = FontWeights.SemiBold,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Foreground = new SolidColorBrush(Color.FromRgb(219, 234, 254))
+            Foreground = new SolidColorBrush(isLightTheme ? Color.FromRgb(11, 87, 208) : Color.FromRgb(219, 234, 254))
         };
         previewBorder.Child = _previewText;
         root.Children.Add(previewBorder);
 
         var btnRow = new DockPanel { LastChildFill = false };
 
+        var secondaryBg = new SolidColorBrush(isLightTheme ? Color.FromRgb(229, 234, 241) : Color.FromRgb(36, 40, 50));
+        var secondaryFg = isLightTheme ? new SolidColorBrush(Color.FromRgb(31, 31, 31)) : Brushes.White;
+
         var resetBtn = new Button
         {
             Content = "Reset (Alt+Space)",
             Padding = new Thickness(12, 6, 12, 6),
-            Background = new SolidColorBrush(Color.FromRgb(36, 40, 50)),
-            Foreground = Brushes.White,
+            Background = secondaryBg,
+            Foreground = secondaryFg,
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand
         };
@@ -98,7 +101,7 @@ public sealed class ShortcutPickerDialog : Window
             Content = "Save",
             Padding = new Thickness(18, 6, 18, 6),
             Margin = new Thickness(8, 0, 0, 0),
-            Background = new SolidColorBrush(Color.FromRgb(37, 99, 235)),
+            Background = new SolidColorBrush(isLightTheme ? Color.FromRgb(26, 115, 232) : Color.FromRgb(37, 99, 235)),
             Foreground = Brushes.White,
             FontWeight = FontWeights.SemiBold,
             BorderThickness = new Thickness(0),
@@ -116,8 +119,8 @@ public sealed class ShortcutPickerDialog : Window
         {
             Content = "Cancel",
             Padding = new Thickness(14, 6, 14, 6),
-            Background = new SolidColorBrush(Color.FromRgb(36, 40, 50)),
-            Foreground = Brushes.White,
+            Background = secondaryBg,
+            Foreground = secondaryFg,
             BorderThickness = new Thickness(0),
             Cursor = Cursors.Hand
         };

@@ -32,7 +32,8 @@ public partial class MainWindow : Window
     }
 
     // BGR format for DWMWA_BORDER_COLOR
-    private const uint ChromeBorderColorBgr = 0x001B1716; // #16171B
+    private const uint ChromeBorderColorDarkBgr = 0x001B1716;  // #16171B
+    private const uint ChromeBorderColorLightBgr = 0x00E4DDD6; // #D6DDE4
     private static readonly TimeSpan SplashMaxWaitTimeout = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan SplashNavigationTimeout = TimeSpan.FromSeconds(8);
 
@@ -61,8 +62,11 @@ public partial class MainWindow : Window
     private bool _voiceBackgroundWake;
     private bool _voiceForcedGeminiVisible;
     private bool _disposed;
+    private bool _isLightTheme;
     private bool _initialSplashCompleted;
+    private bool _splashBuiltForLight;
     private Window? _splashOverlay;
+    private SettingsWindow? _settingsWindow;
     private Storyboard? _splashStoryboard;
     private CancellationTokenSource? _splashReloadCts;
     private TaskCompletionSource<bool>? _nextNavigationCompletedTcs;
@@ -75,16 +79,21 @@ public partial class MainWindow : Window
 
         _initialMode = initialMode;
         _settings = AppSettings.Load();
+        _isLightTheme = string.Equals(_settings.Theme, "light", StringComparison.OrdinalIgnoreCase);
         _hotkeyService = new HotkeyService(Dispatcher);
-        _cssManager = new CssManager(Dispatcher);
+        _cssManager = new CssManager(Dispatcher, _settings.Theme);
         _geminiBridge = new GeminiBridge();
         _trayService = new TrayService(
             _settings.EnableCopilotKey,
             _settings.EnableCustomShortcut,
             _settings.QuickAskShortcut,
-            _settings.AutoRefreshOnOpen);
+            _settings.AutoRefreshOnOpen,
+            visible: _settings.RunInBackground);
         _pillWindow = new PillWindow(_settings);
         _agyService = new AgyAgentService();
+
+        ApplyAppTheme(_isLightTheme, persist: false);
+        ApplyBackgroundModeState();
 
         _statusToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         _statusToastTimer.Tick += (_, _) =>
@@ -147,76 +156,29 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(() => _pillWindow.ShowAndFocus());
         };
 
+        _trayService.OpenSettingsRequested += () =>
+        {
+            Dispatcher.BeginInvoke(OpenSettingsModal);
+        };
+
         _trayService.CustomShortcutToggled += enabled =>
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _settings.EnableCustomShortcut = enabled;
-                _settings.Save();
-                var (success, warning) = _hotkeyService.SetCustomShortcut(enabled, _settings.QuickAskShortcut);
-                _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
-                if (enabled && !success && !string.IsNullOrEmpty(warning))
-                {
-                    _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
-                }
-                else
-                {
-                    ShowStatusToast(enabled
-                        ? $"{_hotkeyService.ActiveShortcutDisplay} enabled"
-                        : $"{_hotkeyService.ActiveShortcutDisplay} disabled");
-                }
-            });
+            Dispatcher.BeginInvoke(() => SetCustomShortcutEnabled(enabled));
         };
 
         _trayService.ChangeShortcutRequested += () =>
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                // Temporarily unregister current hotkey while recording so user can re-press it cleanly.
-                _hotkeyService.SetCustomShortcut(false, _settings.QuickAskShortcut);
-
-                var dlg = new ShortcutPickerDialog(_settings.QuickAskShortcut);
-                bool? result = dlg.ShowDialog();
-                if (result == true && !string.IsNullOrWhiteSpace(dlg.SelectedShortcut))
-                {
-                    _settings.QuickAskShortcut = dlg.SelectedShortcut;
-                    _settings.EnableCustomShortcut = true;
-                    _settings.Save();
-                }
-
-                var (success, warning) = _hotkeyService.SetCustomShortcut(_settings.EnableCustomShortcut, _settings.QuickAskShortcut);
-                _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
-
-                if (_settings.EnableCustomShortcut && !success && !string.IsNullOrEmpty(warning))
-                {
-                    _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
-                }
-                else if (result == true)
-                {
-                    ShowStatusToast($"Quick Ask shortcut set to {_hotkeyService.ActiveShortcutDisplay}");
-                }
-            });
+            Dispatcher.BeginInvoke(() => ChangeQuickAskShortcut());
         };
 
         _trayService.CopilotKeyToggled += enabled =>
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _settings.EnableCopilotKey = enabled;
-                _settings.Save();
-                _hotkeyService.SetCopilotKeyEnabled(enabled);
-                ShowStatusToast(enabled ? "Copilot key enabled" : "Copilot key disabled");
-            });
+            Dispatcher.BeginInvoke(() => SetCopilotKeyEnabled(enabled));
         };
 
         _trayService.AutoRefreshOnOpenToggled += enabled =>
         {
-            Dispatcher.BeginInvoke(() =>
-            {
-                _settings.AutoRefreshOnOpen = enabled;
-                _settings.Save();
-                ShowStatusToast(enabled ? "Auto-refresh on open enabled" : "Auto-refresh on open disabled");
-            });
+            Dispatcher.BeginInvoke(() => SetAutoRefreshOnOpen(enabled));
         };
 
         _trayService.EditCssRequested += () =>
@@ -231,36 +193,15 @@ public partial class MainWindow : Window
 
         _trayService.OpenChromeExtensionFolderRequested += () =>
         {
+            Dispatcher.BeginInvoke(OpenChromeExtensionSetup);
+        };
+
+        _trayService.StartWithWindowsToggled += enabled =>
+        {
             Dispatcher.BeginInvoke(() =>
             {
-                string scriptPath = Path.Combine(AppContext.BaseDirectory, "Extras", "gemini-in-chrome", "open-extension-setup.ps1");
-                string extDir = Path.Combine(AppContext.BaseDirectory, "Extras", "gemini-in-chrome", "extension");
-                if (File.Exists(scriptPath))
-                {
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = "powershell.exe",
-                            Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"",
-                            UseShellExecute = false,
-                            CreateNoWindow = true
-                        });
-                    }
-                    catch (Exception ex)
-                    {
-                        AppLogger.Warn($"Failed to launch Chrome setup guide: {ex.Message}");
-                        if (Directory.Exists(extDir)) UpdateService.OpenUrl(extDir);
-                    }
-                }
-                else if (Directory.Exists(extDir))
-                {
-                    UpdateService.OpenUrl(extDir);
-                }
-                else
-                {
-                    ShowStatusToast("Gemini-in-Chrome extension folder not found");
-                }
+                AutostartService.SetEnabled(enabled, startInTray: _settings.RunInBackground);
+                _settingsWindow?.SyncFromState();
             });
         };
 
@@ -277,7 +218,11 @@ public partial class MainWindow : Window
 
     private void ApplyInitialStartupMode()
     {
-        switch (_initialMode)
+        StartupMode effectiveMode = _initialMode == StartupMode.Tray && !_settings.RunInBackground
+            ? StartupMode.Full
+            : _initialMode;
+
+        switch (effectiveMode)
         {
             case StartupMode.Pill:
             case StartupMode.PillPreview:
@@ -398,7 +343,7 @@ public partial class MainWindow : Window
 
         try
         {
-            GeminiWebView.DefaultBackgroundColor = DrawingColor.Black;
+            GeminiWebView.DefaultBackgroundColor = _isLightTheme ? DrawingColor.White : DrawingColor.Black;
 
             string extraArgs = Environment.GetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") ?? string.Empty;
             string bgFlags = "--disable-background-timer-throttling --disable-renderer-backgrounding";
@@ -734,9 +679,9 @@ public partial class MainWindow : Window
             MiniHeaderBar.Visibility = Visibility.Visible;
             FullHeaderBar.Visibility = Visibility.Collapsed;
 
-            RootFrameBorder.Background = Brushes.Black;
+            RootFrameBorder.Background = _isLightTheme ? Brushes.White : Brushes.Black;
             RootFrameBorder.Padding = new Thickness(0);
-            Background = Brushes.Black;
+            Background = _isLightTheme ? Brushes.White : Brushes.Black;
 
             if (willRefreshOnOpen)
             {
@@ -830,8 +775,8 @@ public partial class MainWindow : Window
             MiniHeaderBar.Visibility = Visibility.Collapsed;
             FullHeaderBar.Visibility = Visibility.Visible;
 
-            RootFrameBorder.Background = Brushes.Black;
-            Background = Brushes.Black;
+            RootFrameBorder.Background = _isLightTheme ? Brushes.White : Brushes.Black;
+            Background = _isLightTheme ? Brushes.White : Brushes.Black;
 
             if (willRefreshOnOpen)
             {
@@ -949,16 +894,25 @@ public partial class MainWindow : Window
     // MODERN SPLASH OVERLAY & REFRESH-ON-OPEN (ZERO AIRSPACE GLITCH, ZERO LAG)
     // =========================================================================
 
-    private UIElement BuildSplashOverlayContent()
+    private UIElement BuildSplashOverlayContent(bool isLight)
     {
         var glowBrush = new RadialGradientBrush
         {
             GradientOrigin = new Point(0.5, 0.5),
             Center = new Point(0.5, 0.5)
         };
-        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x52, 0x4E, 0x8B, 0xFF), 0.0));
-        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x26, 0x9B, 0x72, 0xCB), 0.48));
-        glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0x00, 0x00, 0x00), 1.0));
+        if (isLight)
+        {
+            glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x36, 0x1A, 0x73, 0xE8), 0.0));
+            glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x18, 0x8E, 0x67, 0xD6), 0.48));
+            glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xFF, 0xFF, 0xFF), 1.0));
+        }
+        else
+        {
+            glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x52, 0x4E, 0x8B, 0xFF), 0.0));
+            glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x26, 0x9B, 0x72, 0xCB), 0.48));
+            glowBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0x00, 0x00, 0x00), 1.0));
+        }
 
         var glowEllipse = new WpfEllipse
         {
@@ -975,7 +929,7 @@ public partial class MainWindow : Window
         };
         starBrush.GradientStops.Add(new GradientStop(Color.FromRgb(0x4E, 0x8B, 0xFF), 0.0));
         starBrush.GradientStops.Add(new GradientStop(Color.FromRgb(0x9B, 0x72, 0xCB), 0.52));
-        starBrush.GradientStops.Add(new GradientStop(Color.FromRgb(0xA8, 0xC7, 0xFA), 1.0));
+        starBrush.GradientStops.Add(new GradientStop(isLight ? Color.FromRgb(0x1A, 0x73, 0xE8) : Color.FromRgb(0xA8, 0xC7, 0xFA), 1.0));
 
         var starScale = new ScaleTransform(1.0, 1.0);
         var starViewbox = new Viewbox
@@ -1007,9 +961,18 @@ public partial class MainWindow : Window
             StartPoint = new Point(0, 0.5),
             EndPoint = new Point(1, 0.5)
         };
-        thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xA8, 0xC7, 0xFA), 0.0));
-        thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFF, 0xA8, 0xC7, 0xFA), 0.5));
-        thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xA8, 0xC7, 0xFA), 1.0));
+        if (isLight)
+        {
+            thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0x1A, 0x73, 0xE8), 0.0));
+            thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFF, 0x1A, 0x73, 0xE8), 0.5));
+            thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0x1A, 0x73, 0xE8), 1.0));
+        }
+        else
+        {
+            thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xA8, 0xC7, 0xFA), 0.0));
+            thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0xFF, 0xA8, 0xC7, 0xFA), 0.5));
+            thumbBrush.GradientStops.Add(new GradientStop(Color.FromArgb(0x00, 0xA8, 0xC7, 0xFA), 1.0));
+        }
 
         var barTranslate = new TranslateTransform(-44, 0);
         var progressThumb = new Border
@@ -1028,7 +991,9 @@ public partial class MainWindow : Window
             Height = 3,
             Margin = new Thickness(0, 8, 0, 0),
             CornerRadius = new CornerRadius(1.5),
-            Background = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
+            Background = new SolidColorBrush(isLight
+                ? Color.FromArgb(0x16, 0x0F, 0x17, 0x2A)
+                : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
             ClipToBounds = true,
             HorizontalAlignment = HorizontalAlignment.Center,
             Child = progressThumb
@@ -1044,7 +1009,7 @@ public partial class MainWindow : Window
 
         var root = new Border
         {
-            Background = Brushes.Black,
+            Background = isLight ? Brushes.White : Brushes.Black,
             Child = centerStack
         };
 
@@ -1126,20 +1091,28 @@ public partial class MainWindow : Window
 
         try
         {
+            if (_splashOverlay is not null && _splashBuiltForLight != _isLightTheme)
+            {
+                try { _splashOverlay.Close(); } catch { }
+                _splashOverlay = null;
+                _splashStoryboard = null;
+            }
+
             if (_splashOverlay is null)
             {
+                _splashBuiltForLight = _isLightTheme;
                 _splashOverlay = new Window
                 {
                     WindowStyle = WindowStyle.None,
                     ResizeMode = ResizeMode.NoResize,
                     AllowsTransparency = true,
-                    Background = Brushes.Black,
+                    Background = _isLightTheme ? Brushes.White : Brushes.Black,
                     ShowInTaskbar = false,
                     ShowActivated = false,
                     Focusable = false,
                     IsHitTestVisible = false,
                     Owner = this,
-                    Content = BuildSplashOverlayContent()
+                    Content = BuildSplashOverlayContent(_isLightTheme)
                 };
                 _splashOverlay.SourceInitialized += (s, _) =>
                 {
@@ -1738,12 +1711,96 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyAppTheme(bool isLight, bool persist = true)
+    {
+        _isLightTheme = isLight;
+        string themeStr = isLight ? "light" : "dark";
+        _cssManager.SetKnownTheme(themeStr);
+
+        if (persist && !string.Equals(_settings.Theme, themeStr, StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.Theme = themeStr;
+            _settings.Save();
+            AppLogger.Info($"Switched GeminiDesk theme to {themeStr}.");
+        }
+
+        static SolidColorBrush Brush(byte a, byte r, byte g, byte b)
+        {
+            var br = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+            br.Freeze();
+            return br;
+        }
+
+        if (isLight)
+        {
+            Resources["WindowBackgroundBrush"] = Brush(0xFF, 0xFF, 0xFF, 0xFF);
+            Resources["ChromeHeaderBrush"] = Brush(0xFF, 0xFF, 0xFF, 0xFF);
+            Resources["ChromeBorderBrush"] = Brush(0xFF, 0xFF, 0xFF, 0xFF);
+            Resources["TitleForegroundBrush"] = Brush(0xFF, 0x1F, 0x1F, 0x1F);
+            Resources["HeaderButtonForegroundBrush"] = Brush(0xFF, 0x44, 0x47, 0x46);
+            Resources["HeaderButtonHoverBgBrush"] = Brush(0x10, 0x0F, 0x17, 0x2A);
+            Resources["HeaderButtonHoverFgBrush"] = Brush(0xFF, 0x11, 0x13, 0x15);
+            Resources["HeaderButtonPressedBgBrush"] = Brush(0x1C, 0x0F, 0x17, 0x2A);
+            Resources["HeaderDividerBrush"] = Brush(0x1C, 0x0F, 0x17, 0x2A);
+            Resources["AccentBrush"] = Brush(0xFF, 0x0B, 0x57, 0xD0);
+            Resources["AccentTintBrush"] = Brush(0xFF, 0xD3, 0xE3, 0xFD);
+            Resources["TooltipBackgroundBrush"] = Brush(0xFF, 0xFF, 0xFF, 0xFF);
+            Resources["TooltipForegroundBrush"] = Brush(0xFF, 0x1F, 0x1F, 0x1F);
+            Resources["TooltipBorderBrush"] = Brush(0xFF, 0xDC, 0xE1, 0xE8);
+            Resources["LoadingTrackBrush"] = Brush(0x16, 0x0F, 0x17, 0x2A);
+            Resources["LoadingStatusBrush"] = Brush(0xFF, 0x5F, 0x63, 0x68);
+            Background = Brushes.White;
+            Foreground = Brush(0xFF, 0x1F, 0x1F, 0x1F);
+            RootFrameBorder.Background = Brushes.White;
+        }
+        else
+        {
+            Resources["WindowBackgroundBrush"] = Brush(0xFF, 0x00, 0x00, 0x00);
+            Resources["ChromeHeaderBrush"] = Brush(0xFF, 0x00, 0x00, 0x00);
+            Resources["ChromeBorderBrush"] = Brush(0xFF, 0x00, 0x00, 0x00);
+            Resources["TitleForegroundBrush"] = Brush(0xFF, 0xD7, 0xDA, 0xDC);
+            Resources["HeaderButtonForegroundBrush"] = Brush(0xFF, 0xB8, 0xBB, 0xC2);
+            Resources["HeaderButtonHoverBgBrush"] = Brush(0x14, 0xFF, 0xFF, 0xFF);
+            Resources["HeaderButtonHoverFgBrush"] = Brush(0xFF, 0xFF, 0xFF, 0xFF);
+            Resources["HeaderButtonPressedBgBrush"] = Brush(0x24, 0xFF, 0xFF, 0xFF);
+            Resources["HeaderDividerBrush"] = Brush(0x1A, 0xFF, 0xFF, 0xFF);
+            Resources["AccentBrush"] = Brush(0xFF, 0xA8, 0xC7, 0xFA);
+            Resources["AccentTintBrush"] = Brush(0xFF, 0x1F, 0x2F, 0x46);
+            Resources["TooltipBackgroundBrush"] = Brush(0xFF, 0x25, 0x27, 0x29);
+            Resources["TooltipForegroundBrush"] = Brush(0xFF, 0xE8, 0xEA, 0xED);
+            Resources["TooltipBorderBrush"] = Brush(0xFF, 0x3E, 0x41, 0x45);
+            Resources["LoadingTrackBrush"] = Brush(0x18, 0xFF, 0xFF, 0xFF);
+            Resources["LoadingStatusBrush"] = Brush(0xFF, 0x9A, 0xA0, 0xA6);
+            Background = Brushes.Black;
+            Foreground = Brush(0xFF, 0xE8, 0xEA, 0xED);
+            RootFrameBorder.Background = Brushes.Black;
+        }
+
+        try
+        {
+            var webBg = isLight ? DrawingColor.White : DrawingColor.Black;
+            GeminiWebView.DefaultBackgroundColor = webBg;
+            AgentWebView.DefaultBackgroundColor = webBg;
+        }
+        catch { }
+
+        ApplyDwmFrame();
+        _pillWindow.ApplyTheme(isLight);
+        _settingsWindow?.ApplyTheme(isLight);
+
+        if (_agentUiReady)
+        {
+            PostToAgentUi(new { type = "set_theme", theme = themeStr });
+        }
+    }
+
     private void ApplyDwmFrame()
     {
         if (_hwnd == IntPtr.Zero) return;
 
         bool rounded = !IsEffectivelyMaximized();
-        NativeMethods.ApplyDarkModeAndRoundedCorners(_hwnd, rounded: rounded, borderColorBgr: ChromeBorderColorBgr);
+        uint borderColor = _isLightTheme ? ChromeBorderColorLightBgr : ChromeBorderColorDarkBgr;
+        NativeMethods.ApplyDarkModeAndRoundedCorners(_hwnd, rounded: rounded, borderColorBgr: borderColor, darkMode: !_isLightTheme);
     }
 
     private void UpdateMaximizedChromeState()
@@ -1948,7 +2005,227 @@ public partial class MainWindow : Window
 
     private void HideToTray_Click(object sender, RoutedEventArgs e)
     {
+        if (!_settings.RunInBackground)
+        {
+            RequestQuit();
+            return;
+        }
         HideToTray();
+    }
+
+    private void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        OpenSettingsModal();
+    }
+
+    private void OpenSettingsModal()
+    {
+        if (_disposed) return;
+
+        if (_settingsWindow is { IsLoaded: true })
+        {
+            _settingsWindow.SyncFromState();
+            _settingsWindow.ApplyTheme(_isLightTheme);
+            _settingsWindow.Activate();
+            return;
+        }
+
+        if (_mode == WindowMode.Hidden)
+        {
+            SwitchToFullMode(skipReopenRefresh: true);
+        }
+
+        var callbacks = new SettingsCallbacks(
+            ReadState: () => (
+                _settings.EnableCustomShortcut,
+                _hotkeyService.ActiveShortcutDisplay,
+                _settings.EnableCopilotKey,
+                AutostartService.IsEnabled(),
+                _settings.RunInBackground,
+                _settings.AutoRefreshOnOpen,
+                _settings.MiniTopmost),
+            SetCustomShortcutEnabled: SetCustomShortcutEnabled,
+            ChangeShortcut: ChangeQuickAskShortcut,
+            SetCopilotKeyEnabled: SetCopilotKeyEnabled,
+            SetAutostartEnabled: SetAutostartEnabled,
+            SetRunInBackground: SetRunInBackground,
+            SetAutoRefreshOnOpen: SetAutoRefreshOnOpen,
+            SetMiniTopmost: SetMiniTopmost,
+            EditCss: () => _cssManager.OpenCssInEditor(),
+            ReloadCss: () => _ = ReloadCssWithFeedbackAsync(),
+            OpenChromeExtensionSetup: OpenChromeExtensionSetup);
+
+        var win = new SettingsWindow(callbacks, _isLightTheme);
+        if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            win.Owner = this;
+            win.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else
+        {
+            win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_settingsWindow, win))
+            {
+                _settingsWindow = null;
+            }
+        };
+
+        _settingsWindow = win;
+        win.Show();
+        win.Activate();
+    }
+
+    private void SetCustomShortcutEnabled(bool enabled)
+    {
+        _settings.EnableCustomShortcut = enabled;
+        _settings.Save();
+        var (success, warning) = _hotkeyService.SetCustomShortcut(enabled, _settings.QuickAskShortcut);
+        _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
+        if (enabled && !success && !string.IsNullOrEmpty(warning))
+        {
+            _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
+        }
+        else
+        {
+            ShowStatusToast(enabled
+                ? $"{_hotkeyService.ActiveShortcutDisplay} enabled"
+                : $"{_hotkeyService.ActiveShortcutDisplay} disabled");
+        }
+        _settingsWindow?.SyncFromState();
+    }
+
+    private string? ChangeQuickAskShortcut()
+    {
+        // Temporarily unregister current hotkey while recording so user can re-press it cleanly.
+        _hotkeyService.SetCustomShortcut(false, _settings.QuickAskShortcut);
+
+        var dlg = new ShortcutPickerDialog(_settings.QuickAskShortcut, _isLightTheme);
+        if (_settingsWindow is { IsVisible: true })
+        {
+            dlg.Owner = _settingsWindow;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+        else if (IsVisible && WindowState != WindowState.Minimized)
+        {
+            dlg.Owner = this;
+            dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        }
+
+        bool? result = dlg.ShowDialog();
+        if (result == true && !string.IsNullOrWhiteSpace(dlg.SelectedShortcut))
+        {
+            _settings.QuickAskShortcut = dlg.SelectedShortcut;
+            _settings.EnableCustomShortcut = true;
+            _settings.Save();
+        }
+
+        var (success, warning) = _hotkeyService.SetCustomShortcut(_settings.EnableCustomShortcut, _settings.QuickAskShortcut);
+        _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
+
+        if (_settings.EnableCustomShortcut && !success && !string.IsNullOrEmpty(warning))
+        {
+            _trayService.ShowBalloon("GeminiDesk Shortcut Notice", warning, isWarning: true);
+        }
+        else if (result == true)
+        {
+            ShowStatusToast($"Quick Ask shortcut set to {_hotkeyService.ActiveShortcutDisplay}");
+        }
+
+        _settingsWindow?.SyncFromState();
+        return result == true ? _hotkeyService.ActiveShortcutDisplay : null;
+    }
+
+    private void SetCopilotKeyEnabled(bool enabled)
+    {
+        _settings.EnableCopilotKey = enabled;
+        _settings.Save();
+        _hotkeyService.SetCopilotKeyEnabled(enabled);
+        _trayService.UpdateShortcutState(_settings.EnableCopilotKey, _settings.EnableCustomShortcut, _hotkeyService.ActiveShortcutDisplay);
+        ShowStatusToast(enabled ? "Copilot key enabled" : "Copilot key disabled");
+        _settingsWindow?.SyncFromState();
+    }
+
+    private void SetAutostartEnabled(bool enabled)
+    {
+        AutostartService.SetEnabled(enabled, startInTray: _settings.RunInBackground);
+        ShowStatusToast(enabled ? "Start with Windows enabled" : "Start with Windows disabled");
+    }
+
+    private void SetRunInBackground(bool enabled)
+    {
+        _settings.RunInBackground = enabled;
+        _settings.Save();
+        ApplyBackgroundModeState();
+        if (AutostartService.IsEnabled())
+        {
+            AutostartService.SetEnabled(true, startInTray: enabled);
+        }
+        ShowStatusToast(enabled ? "Background mode enabled" : "Background mode disabled");
+    }
+
+    private void ApplyBackgroundModeState()
+    {
+        _trayService.SetVisible(_settings.RunInBackground);
+        FullCloseButton.ToolTip = _settings.RunInBackground ? "Hide to System Tray" : "Close GeminiDesk";
+        MiniCloseButton.ToolTip = _settings.RunInBackground ? "Hide to Tray (Esc)" : "Close GeminiDesk";
+    }
+
+    private void SetAutoRefreshOnOpen(bool enabled)
+    {
+        _settings.AutoRefreshOnOpen = enabled;
+        _settings.Save();
+        _trayService.UpdateAutoRefreshState(enabled);
+        ShowStatusToast(enabled ? "Auto-refresh on open enabled" : "Auto-refresh on open disabled");
+        _settingsWindow?.SyncFromState();
+    }
+
+    private void SetMiniTopmost(bool pinned)
+    {
+        _settings.MiniTopmost = pinned;
+        _settings.Save();
+        MiniPinToggle.IsChecked = pinned;
+        UpdatePinButtonVisual();
+        if (_mode == WindowMode.MiniChat)
+        {
+            Topmost = pinned;
+        }
+        ShowStatusToast(pinned ? "Mini Chat pinned on top" : "Mini Chat unpinned");
+    }
+
+    private void OpenChromeExtensionSetup()
+    {
+        string scriptPath = Path.Combine(AppContext.BaseDirectory, "Extras", "gemini-in-chrome", "open-extension-setup.ps1");
+        string extDir = Path.Combine(AppContext.BaseDirectory, "Extras", "gemini-in-chrome", "extension");
+        if (File.Exists(scriptPath))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Warn($"Failed to launch Chrome setup guide: {ex.Message}");
+                if (Directory.Exists(extDir)) UpdateService.OpenUrl(extDir);
+            }
+        }
+        else if (Directory.Exists(extDir))
+        {
+            UpdateService.OpenUrl(extDir);
+        }
+        else
+        {
+            ShowStatusToast("Gemini-in-Chrome extension folder not found");
+        }
     }
 
     private void RequestQuit()
@@ -1994,6 +2271,11 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     var next = _contentView == ContentViewMode.Web ? ContentViewMode.Agent : ContentViewMode.Web;
                     await SwitchContentViewAsync(next);
+                }
+                else if (e.Key == Key.OemComma && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+                {
+                    e.Handled = true;
+                    OpenSettingsModal();
                 }
                 else if (e.Key == Key.R && (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
                 {
@@ -2076,6 +2358,11 @@ public partial class MainWindow : Window
     {
         if (!App.IsShuttingDown)
         {
+            if (!_settings.RunInBackground)
+            {
+                RequestQuit();
+                return;
+            }
             e.Cancel = true;
             HideToTray();
             return;
@@ -2100,6 +2387,7 @@ public partial class MainWindow : Window
         try { StopAgentIdleAutoStopTimer(); } catch { }
         try { _hwndSource?.RemoveHook(WindowProc); } catch { }
         try { _pillWindow.Close(); } catch { }
+        try { _settingsWindow?.Close(); } catch { }
         try { DisposeSplashOverlay(); } catch { }
         try { DisposeTransitionOverlay(); } catch { }
         try { _hotkeyService.Dispose(); } catch { }

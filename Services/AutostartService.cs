@@ -23,7 +23,7 @@ public static class AutostartService
         }
     }
 
-    public static void SetEnabled(bool enabled)
+    public static void SetEnabled(bool enabled, bool startInTray = true)
     {
         try
         {
@@ -39,8 +39,9 @@ public static class AutostartService
                     return;
                 }
 
-                key.SetValue(AppValueName, $"\"{exePath}\" --tray", RegistryValueKind.String);
-                AppLogger.Info($"Enabled Windows startup for GeminiDesk: \"{exePath}\" --tray");
+                string cmd = startInTray ? $"\"{exePath}\" --tray" : $"\"{exePath}\"";
+                key.SetValue(AppValueName, cmd, RegistryValueKind.String);
+                AppLogger.Info($"Enabled Windows startup for GeminiDesk: {cmd}");
             }
             else
             {

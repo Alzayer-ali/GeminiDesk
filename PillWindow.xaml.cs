@@ -34,19 +34,46 @@ public partial class PillWindow : Window
     private static readonly FontFamily ArabicFontFamily = new("Tajawal, Segoe UI");
     private static readonly FontFamily ResponseArabicFontFamily = new("Segoe UI");
 
-    private static readonly Brush InactiveSendBgBrush = CreateFrozenBrush(0x2A, 0x2C, 0x2E);
-    private static readonly Brush InactiveSendStrokeBrush = CreateFrozenBrush(0x78, 0x7B, 0x80);
-    private static readonly Brush ActiveSendBgBrush = CreateFrozenBrush(0xA8, 0xC7, 0xFA);
-    private static readonly Brush ActiveSendStrokeBrush = CreateFrozenBrush(0x06, 0x2E, 0x6F);
-    private static readonly Brush StopBgBrush = CreateFrozenBrush(0x3B, 0x3E, 0x42);
-    private static readonly Brush StopStrokeBrush = CreateFrozenBrush(0xF1, 0xF3, 0xF4);
-    private static readonly Brush UserBubbleBgBrush = CreateFrozenBrush(0x1C, 0x1D, 0x20);
-    private static readonly Brush UserBubbleBorderBrush = CreateFrozenBrush(0x28, 0x2A, 0x2E);
-    private static readonly Brush UserBubbleTextBrush = CreateFrozenBrush(0xF1, 0xF3, 0xF4);
-    private static readonly Brush ErrorTextBrush = CreateFrozenBrush(0xF2, 0x8B, 0x82);
-    private static readonly Brush MutedTextBrush = CreateFrozenBrush(0x9A, 0xA0, 0xA6);
+    private static readonly Brush DarkInactiveSendBgBrush = CreateFrozenBrush(0x2A, 0x2C, 0x2E);
+    private static readonly Brush DarkInactiveSendStrokeBrush = CreateFrozenBrush(0x78, 0x7B, 0x80);
+    private static readonly Brush DarkActiveSendBgBrush = CreateFrozenBrush(0xA8, 0xC7, 0xFA);
+    private static readonly Brush DarkActiveSendStrokeBrush = CreateFrozenBrush(0x06, 0x2E, 0x6F);
+    private static readonly Brush DarkStopBgBrush = CreateFrozenBrush(0x3B, 0x3E, 0x42);
+    private static readonly Brush DarkStopStrokeBrush = CreateFrozenBrush(0xF1, 0xF3, 0xF4);
+    private static readonly Brush DarkUserBubbleBgBrush = CreateFrozenBrush(0x1C, 0x1D, 0x20);
+    private static readonly Brush DarkUserBubbleBorderBrush = CreateFrozenBrush(0x28, 0x2A, 0x2E);
+    private static readonly Brush DarkUserBubbleTextBrush = CreateFrozenBrush(0xF1, 0xF3, 0xF4);
+    private static readonly Brush DarkErrorTextBrush = CreateFrozenBrush(0xF2, 0x8B, 0x82);
+    private static readonly Brush DarkMutedTextBrush = CreateFrozenBrush(0x9A, 0xA0, 0xA6);
+    private static readonly Brush DarkCopiedFeedbackBrush = CreateFrozenBrush(0xA8, 0xC7, 0xFA);
+
+    private static readonly Brush LightInactiveSendBgBrush = CreateFrozenBrush(0xE8, 0xEC, 0xF2);
+    private static readonly Brush LightInactiveSendStrokeBrush = CreateFrozenBrush(0x8A, 0x90, 0x99);
+    private static readonly Brush LightActiveSendBgBrush = CreateFrozenBrush(0x0B, 0x57, 0xD0);
+    private static readonly Brush LightActiveSendStrokeBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+    private static readonly Brush LightStopBgBrush = CreateFrozenBrush(0xE2, 0xE7, 0xEF);
+    private static readonly Brush LightStopStrokeBrush = CreateFrozenBrush(0x1F, 0x1F, 0x1F);
+    private static readonly Brush LightUserBubbleBgBrush = CreateFrozenBrush(0xE9, 0xEE, 0xF6);
+    private static readonly Brush LightUserBubbleBorderBrush = CreateFrozenBrush(0xD8, 0xE0, 0xEC);
+    private static readonly Brush LightUserBubbleTextBrush = CreateFrozenBrush(0x1F, 0x1F, 0x1F);
+    private static readonly Brush LightErrorTextBrush = CreateFrozenBrush(0xC5, 0x22, 0x1F);
+    private static readonly Brush LightMutedTextBrush = CreateFrozenBrush(0x5F, 0x63, 0x68);
+    private static readonly Brush LightCopiedFeedbackBrush = CreateFrozenBrush(0x0B, 0x57, 0xD0);
+
     private static readonly Brush SelectionCyanBrush = CreateFrozenBrush(0x35, 0xCD, 0xCD);
-    private static readonly Brush CopiedFeedbackBrush = CreateFrozenBrush(0xA8, 0xC7, 0xFA);
+
+    private Brush InactiveSendBgBrush => _isLightTheme ? LightInactiveSendBgBrush : DarkInactiveSendBgBrush;
+    private Brush InactiveSendStrokeBrush => _isLightTheme ? LightInactiveSendStrokeBrush : DarkInactiveSendStrokeBrush;
+    private Brush ActiveSendBgBrush => _isLightTheme ? LightActiveSendBgBrush : DarkActiveSendBgBrush;
+    private Brush ActiveSendStrokeBrush => _isLightTheme ? LightActiveSendStrokeBrush : DarkActiveSendStrokeBrush;
+    private Brush StopBgBrush => _isLightTheme ? LightStopBgBrush : DarkStopBgBrush;
+    private Brush StopStrokeBrush => _isLightTheme ? LightStopStrokeBrush : DarkStopStrokeBrush;
+    private Brush UserBubbleBgBrush => _isLightTheme ? LightUserBubbleBgBrush : DarkUserBubbleBgBrush;
+    private Brush UserBubbleBorderBrush => _isLightTheme ? LightUserBubbleBorderBrush : DarkUserBubbleBorderBrush;
+    private Brush UserBubbleTextBrush => _isLightTheme ? LightUserBubbleTextBrush : DarkUserBubbleTextBrush;
+    private Brush ErrorTextBrush => _isLightTheme ? LightErrorTextBrush : DarkErrorTextBrush;
+    private Brush MutedTextBrush => _isLightTheme ? LightMutedTextBrush : DarkMutedTextBrush;
+    private Brush CopiedFeedbackBrush => _isLightTheme ? LightCopiedFeedbackBrush : DarkCopiedFeedbackBrush;
 
     private static readonly Geometry SendArrowGeometry = Geometry.Parse("M 8,13 L 8,3.2 M 3.8,7.2 L 8,3 L 12.2,7.2");
     private static readonly Geometry StopSquareGeometry = Geometry.Parse("M 4.5,4.5 H 11.5 V 11.5 H 4.5 Z");
@@ -77,6 +104,7 @@ public partial class PillWindow : Window
     private bool _isProgrammaticPositioning;
     private bool _isDragging;
     private bool _isExpanded;
+    private bool _isLightTheme;
     private bool _isStreaming;
     private bool _autoScrollEnabled = true;
     private double _anchoredBottomDip = double.NaN;
@@ -147,6 +175,141 @@ public partial class PillWindow : Window
         var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
         brush.Freeze();
         return brush;
+    }
+
+    private static SolidColorBrush CreateFrozenArgbBrush(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    public void ApplyTheme(bool isLight)
+    {
+        _isLightTheme = isLight;
+
+        if (isLight)
+        {
+            Resources["PillSurfaceBrush"] = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+            Resources["PillBorderBrush"] = CreateFrozenBrush(0xDC, 0xE1, 0xE8);
+            Resources["ExpandedBorderBrush"] = CreateFrozenBrush(0xDC, 0xE1, 0xE8);
+            Resources["ExpandedHeaderDividerBrush"] = CreateFrozenBrush(0xE8, 0xEC, 0xF2);
+
+            var expandedBg = new RadialGradientBrush
+            {
+                Center = new Point(0.5, 0.72),
+                GradientOrigin = new Point(0.5, 0.78),
+                RadiusX = 0.78,
+                RadiusY = 0.62
+            };
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0xF0, 0xF6, 0xFF), 0.0));
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0xF8, 0xFA, 0xFE), 0.45));
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0xFF, 0xFF, 0xFF), 1.0));
+            expandedBg.Freeze();
+            Resources["ExpandedShellBackgroundBrush"] = expandedBg;
+
+            var composerBg = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            composerBg.GradientStops.Add(new GradientStop(Color.FromRgb(0xF7, 0xF9, 0xFC), 0.0));
+            composerBg.GradientStops.Add(new GradientStop(Color.FromRgb(0xF2, 0xF5, 0xFA), 1.0));
+            composerBg.Freeze();
+            Resources["ComposerCardSurfaceBrush"] = composerBg;
+
+            Resources["ComposerCardBorderBrush"] = CreateFrozenBrush(0xDC, 0xE2, 0xEC);
+            Resources["SubtleHoverBrush"] = CreateFrozenBrush(0xEE, 0xF2, 0xF7);
+            Resources["SubtlePressedBrush"] = CreateFrozenBrush(0xE2, 0xE7, 0xEF);
+            Resources["CaptureCircleBrush"] = CreateFrozenBrush(0xF0, 0xF4, 0xF9);
+            Resources["CaptureCircleExpandedBrush"] = CreateFrozenBrush(0xE9, 0xEE, 0xF6);
+            Resources["CaptureCircleHoverBrush"] = CreateFrozenBrush(0xE2, 0xE8, 0xF2);
+            Resources["CaptureCirclePressedBrush"] = CreateFrozenBrush(0xD6, 0xDF, 0xEC);
+            Resources["PrimaryTextBrush"] = CreateFrozenBrush(0x1F, 0x1F, 0x1F);
+            Resources["PlaceholderTextBrush"] = CreateFrozenBrush(0x5F, 0x63, 0x68);
+            Resources["ExpandedPlaceholderTextBrush"] = CreateFrozenBrush(0x5F, 0x63, 0x68);
+            Resources["MutedIconBrush"] = CreateFrozenBrush(0x5F, 0x63, 0x68);
+            Resources["AccentBrush"] = CreateFrozenBrush(0x0B, 0x57, 0xD0);
+            Resources["AccentDarkTextBrush"] = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+            Resources["AccentTintBrush"] = CreateFrozenBrush(0xD3, 0xE3, 0xFD);
+            Resources["ChipSurfaceBrush"] = CreateFrozenBrush(0xEE, 0xF2, 0xF7);
+            Resources["ChipBorderBrush"] = CreateFrozenBrush(0xD8, 0xDF, 0xE8);
+            Resources["TooltipBgBrush"] = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+            Resources["TooltipFgBrush"] = CreateFrozenBrush(0x1F, 0x1F, 0x1F);
+            Resources["TooltipBorderBrush"] = CreateFrozenBrush(0xDC, 0xE1, 0xE8);
+            Resources["IconForegroundBrush"] = CreateFrozenBrush(0x44, 0x47, 0x46);
+            Resources["IconHoverForegroundBrush"] = CreateFrozenBrush(0x11, 0x13, 0x15);
+            Resources["HeaderTitleBrush"] = CreateFrozenBrush(0x1F, 0x1F, 0x1F);
+            Resources["HeaderIconFgBrush"] = CreateFrozenBrush(0x44, 0x47, 0x46);
+            Resources["HeaderHoverBgBrush"] = CreateFrozenArgbBrush(0x10, 0x0F, 0x17, 0x2A);
+            Resources["HeaderPressedBgBrush"] = CreateFrozenArgbBrush(0x1C, 0x0F, 0x17, 0x2A);
+            Resources["ModeTrackBgBrush"] = CreateFrozenBrush(0xF0, 0xF4, 0xF9);
+            Resources["ModeTrackBorderBrush"] = CreateFrozenBrush(0xDC, 0xE1, 0xE8);
+            Resources["ModeSegHoverBgBrush"] = CreateFrozenBrush(0xE6, 0xEC, 0xF4);
+            Resources["ModeSegActiveBgBrush"] = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+            Resources["ModeSegActiveBorderBrush"] = CreateFrozenBrush(0xD5, 0xDC, 0xE6);
+            Resources["ScrollThumbBrush"] = CreateFrozenBrush(0xC2, 0xC8, 0xD2);
+        }
+        else
+        {
+            Resources["PillSurfaceBrush"] = CreateFrozenBrush(0x1E, 0x1F, 0x20);
+            Resources["PillBorderBrush"] = CreateFrozenBrush(0x30, 0x32, 0x35);
+            Resources["ExpandedBorderBrush"] = CreateFrozenBrush(0x24, 0x27, 0x2D);
+            Resources["ExpandedHeaderDividerBrush"] = CreateFrozenBrush(0x1C, 0x1E, 0x22);
+
+            var expandedBg = new RadialGradientBrush
+            {
+                Center = new Point(0.5, 0.72),
+                GradientOrigin = new Point(0.5, 0.78),
+                RadiusX = 0.78,
+                RadiusY = 0.62
+            };
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0x12, 0x1F, 0x38), 0.0));
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0x09, 0x10, 0x20), 0.36));
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0x03, 0x05, 0x0A), 0.72));
+            expandedBg.GradientStops.Add(new GradientStop(Color.FromRgb(0x01, 0x02, 0x04), 1.0));
+            expandedBg.Freeze();
+            Resources["ExpandedShellBackgroundBrush"] = expandedBg;
+
+            var composerBg = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+            composerBg.GradientStops.Add(new GradientStop(Color.FromRgb(0x1D, 0x1E, 0x22), 0.0));
+            composerBg.GradientStops.Add(new GradientStop(Color.FromRgb(0x1A, 0x1B, 0x1E), 1.0));
+            composerBg.Freeze();
+            Resources["ComposerCardSurfaceBrush"] = composerBg;
+
+            Resources["ComposerCardBorderBrush"] = CreateFrozenBrush(0x2F, 0x32, 0x38);
+            Resources["SubtleHoverBrush"] = CreateFrozenBrush(0x2C, 0x2E, 0x30);
+            Resources["SubtlePressedBrush"] = CreateFrozenBrush(0x37, 0x3A, 0x3D);
+            Resources["CaptureCircleBrush"] = CreateFrozenBrush(0x33, 0x35, 0x37);
+            Resources["CaptureCircleExpandedBrush"] = CreateFrozenBrush(0x30, 0x32, 0x35);
+            Resources["CaptureCircleHoverBrush"] = CreateFrozenBrush(0x42, 0x45, 0x48);
+            Resources["CaptureCirclePressedBrush"] = CreateFrozenBrush(0x4D, 0x51, 0x55);
+            Resources["PrimaryTextBrush"] = CreateFrozenBrush(0xE3, 0xE3, 0xE3);
+            Resources["PlaceholderTextBrush"] = CreateFrozenBrush(0xC4, 0xC7, 0xC5);
+            Resources["ExpandedPlaceholderTextBrush"] = CreateFrozenBrush(0xAE, 0xB1, 0xB6);
+            Resources["MutedIconBrush"] = CreateFrozenBrush(0x8E, 0x91, 0x96);
+            Resources["AccentBrush"] = CreateFrozenBrush(0xA8, 0xC7, 0xFA);
+            Resources["AccentDarkTextBrush"] = CreateFrozenBrush(0x06, 0x2E, 0x6F);
+            Resources["AccentTintBrush"] = CreateFrozenBrush(0x1F, 0x2F, 0x46);
+            Resources["ChipSurfaceBrush"] = CreateFrozenBrush(0x2A, 0x2C, 0x2E);
+            Resources["ChipBorderBrush"] = CreateFrozenBrush(0x3D, 0x40, 0x43);
+            Resources["TooltipBgBrush"] = CreateFrozenBrush(0x25, 0x27, 0x29);
+            Resources["TooltipFgBrush"] = CreateFrozenBrush(0xE8, 0xEA, 0xED);
+            Resources["TooltipBorderBrush"] = CreateFrozenBrush(0x3E, 0x41, 0x45);
+            Resources["IconForegroundBrush"] = CreateFrozenBrush(0xE3, 0xE3, 0xE3);
+            Resources["IconHoverForegroundBrush"] = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+            Resources["HeaderTitleBrush"] = CreateFrozenBrush(0xF1, 0xF3, 0xF4);
+            Resources["HeaderIconFgBrush"] = CreateFrozenBrush(0xD8, 0xDB, 0xDF);
+            Resources["HeaderHoverBgBrush"] = CreateFrozenArgbBrush(0x1A, 0xFF, 0xFF, 0xFF);
+            Resources["HeaderPressedBgBrush"] = CreateFrozenArgbBrush(0x28, 0xFF, 0xFF, 0xFF);
+            Resources["ModeTrackBgBrush"] = CreateFrozenBrush(0x0C, 0x0D, 0x0E);
+            Resources["ModeTrackBorderBrush"] = CreateFrozenBrush(0x35, 0x37, 0x39);
+            Resources["ModeSegHoverBgBrush"] = CreateFrozenBrush(0x22, 0x24, 0x26);
+            Resources["ModeSegActiveBgBrush"] = CreateFrozenBrush(0x3A, 0x3C, 0x3F);
+            Resources["ModeSegActiveBorderBrush"] = CreateFrozenBrush(0x4A, 0x4D, 0x51);
+            Resources["ScrollThumbBrush"] = CreateFrozenBrush(0x47, 0x4A, 0x4E);
+        }
+
+        // Refresh mode-dependent surfaces and soft shadow intensity
+        SetExpandedMode(_isExpanded);
+        ModeSwitcherShadow.Opacity = isLight ? 0.16 : 0.52;
+        UpdateSendButtonState();
     }
 
     public void ShowAndFocus()
@@ -776,7 +939,7 @@ public partial class PillWindow : Window
             if (!string.Equals(update.Markdown, _lastRenderedMarkdown, StringComparison.Ordinal))
             {
                 _lastRenderedMarkdown = update.Markdown;
-                _activeTurn.ResponseBox.Document = PillMarkdownRenderer.Render(update.Markdown);
+                _activeTurn.ResponseBox.Document = PillMarkdownRenderer.Render(update.Markdown, _isLightTheme);
                 if (_autoScrollEnabled)
                 {
                     ConversationScrollViewer.ScrollToEnd();
@@ -877,7 +1040,9 @@ public partial class PillWindow : Window
 
         PillCardShadow.BlurRadius = expanded ? 34 : 24;
         PillCardShadow.ShadowDepth = expanded ? 10 : 7;
-        PillCardShadow.Opacity = expanded ? 0.72 : 0.56;
+        PillCardShadow.Opacity = _isLightTheme
+            ? (expanded ? 0.22 : 0.18)
+            : (expanded ? 0.72 : 0.56);
 
         ExpandedHeaderBar.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         ConversationArea.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;

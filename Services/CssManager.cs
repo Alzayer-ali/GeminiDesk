@@ -14,6 +14,7 @@ namespace GeminiDesk.Services;
 public sealed class CssManager : IDisposable
 {
     private const string PlaceholderMarker = "/* GeminiDesk custom.css placeholder";
+    private const string ThemeVersionMarker = "/* GeminiDesk-Theme-Version: 10 */";
     private const int DebounceMs = 250;
 
     private readonly Dispatcher _dispatcher;
@@ -23,6 +24,7 @@ public sealed class CssManager : IDisposable
     private string? _documentCreatedScriptId;
     private FileSystemWatcher? _watcher;
     private System.Threading.Timer? _debounceTimer;
+    private string _initialTheme = "dark";
     private volatile bool _disposed;
 
     public string CssFilePath => AppPaths.UserCssPath;
@@ -30,9 +32,10 @@ public sealed class CssManager : IDisposable
 
     public event Action<string>? CssReloaded;
 
-    public CssManager(Dispatcher dispatcher)
+    public CssManager(Dispatcher dispatcher, string? initialTheme = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _initialTheme = string.Equals(initialTheme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
         EnsureCssFileSeeded();
         CurrentCss = ReadCssWithRetry();
     }
@@ -44,6 +47,7 @@ public sealed class CssManager : IDisposable
             Directory.CreateDirectory(AppPaths.DataDirectory);
 
             bool shouldSeed = !File.Exists(CssFilePath);
+            bool isLegacyDarkOnlyUpgrade = false;
             if (!shouldSeed)
             {
                 var existing = File.ReadAllText(CssFilePath, Encoding.UTF8);
@@ -52,12 +56,44 @@ public sealed class CssManager : IDisposable
                 {
                     shouldSeed = true;
                 }
+                else if (!existing.Contains(ThemeVersionMarker, StringComparison.Ordinal) &&
+                         existing.Contains("GeminiDesk custom.css", StringComparison.Ordinal) &&
+                         (existing.Contains("/* GeminiDesk-Theme-Version: 2 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 3 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 4 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 5 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 6 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 7 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 8 */", StringComparison.Ordinal) ||
+                          existing.Contains("/* GeminiDesk-Theme-Version: 9 */", StringComparison.Ordinal) ||
+                          (existing.Contains("body.lm-component-theme", StringComparison.Ordinal) &&
+                           !existing.Contains("data-geminidesk-theme=\"light\"", StringComparison.Ordinal))))
+                {
+                    // Upgrade older bundled custom.css versions cleanly while keeping a backup.
+                    shouldSeed = true;
+                    isLegacyDarkOnlyUpgrade = true;
+                }
             }
 
             if (shouldSeed && File.Exists(AppPaths.BundledCssPath))
             {
+                if (isLegacyDarkOnlyUpgrade && File.Exists(CssFilePath))
+                {
+                    string backupPath = CssFilePath + ".prev.bak";
+                    try
+                    {
+                        File.Copy(CssFilePath, backupPath, overwrite: true);
+                    }
+                    catch
+                    {
+                        // Best-effort backup.
+                    }
+                }
+
                 File.Copy(AppPaths.BundledCssPath, CssFilePath, overwrite: true);
-                AppLogger.Info($"Seeded custom.css to {CssFilePath}");
+                AppLogger.Info(isLegacyDarkOnlyUpgrade
+                    ? $"Upgraded custom.css to floating-sidebar v3 at {CssFilePath}"
+                    : $"Seeded custom.css to {CssFilePath}");
             }
             else if (!File.Exists(CssFilePath))
             {
@@ -146,8 +182,13 @@ public sealed class CssManager : IDisposable
             _documentCreatedScriptId = null;
         }
 
-        string script = BuildDocumentCreatedScript(css);
+        string script = BuildDocumentCreatedScript(css, _initialTheme);
         _documentCreatedScriptId = await _webView.AddScriptToExecuteOnDocumentCreatedAsync(script);
+    }
+
+    public void SetKnownTheme(string theme)
+    {
+        _initialTheme = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
     }
 
     private async Task InjectIntoLiveDocumentAsync(string css)
@@ -183,6 +224,9 @@ public sealed class CssManager : IDisposable
                     if (typeof window.__geminiDeskMarkDom === 'function') {
                         window.__geminiDeskMarkDom();
                     }
+                    if (typeof window.__geminiDeskSyncTheme === 'function') {
+                        window.__geminiDeskSyncTheme(true);
+                    }
                 })();
                 """;
 
@@ -197,20 +241,26 @@ public sealed class CssManager : IDisposable
     private const string BuiltinSwitcherCss = """
         [data-geminidesk-mode-switch="wrap"]{width:100%!important;margin:0 0 10px 0!important;padding:0!important;box-sizing:border-box!important}
         bard-sidenav:not(.sidenav-open) [data-geminidesk-mode-switch="wrap"],.sidenav-with-history-container:not(.expanded) [data-geminidesk-mode-switch="wrap"]{display:none!important}
-        [data-geminidesk-mode-switch="pill"]{position:relative!important;display:grid!important;grid-template-columns:1fr 1fr!important;align-items:center!important;width:100%!important;height:38px!important;padding:3px!important;box-sizing:border-box!important;border-radius:9999px!important;background:rgba(255,255,255,0.055)!important;backdrop-filter:blur(22px) saturate(145%)!important;-webkit-backdrop-filter:blur(22px) saturate(145%)!important;border:1px solid rgba(255,255,255,0.13)!important;box-shadow:0 6px 18px rgba(0,0,0,0.30),inset 0 1px 0 rgba(255,255,255,0.07)!important}
+        [data-geminidesk-mode-switch="pill"]{position:relative!important;display:grid!important;grid-template-columns:1fr 1fr!important;align-items:center!important;width:100%!important;height:38px!important;padding:3px!important;box-sizing:border-box!important;border-radius:9999px!important;background:rgba(255,255,255,0.055)!important;border:1px solid rgba(255,255,255,0.13)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,0.07)!important}
         [data-geminidesk-mode-switch="thumb"]{position:absolute!important;top:3px!important;left:3px!important;width:calc(50% - 3px)!important;height:calc(100% - 6px)!important;border-radius:9999px!important;pointer-events:none!important;z-index:0!important;box-sizing:border-box!important;background:rgba(255,255,255,0.16)!important;border:1px solid rgba(255,255,255,0.14)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,0.14),0 2px 8px rgba(0,0,0,0.22)!important;transform:translateX(0%)!important;transition:transform 145ms cubic-bezier(0.22,1,0.36,1)!important;will-change:transform!important}
         [data-geminidesk-mode-switch="pill"][data-active="agent"] [data-geminidesk-mode-switch="thumb"]{transform:translateX(100%)!important}
         [data-geminidesk-mode-switch="pill"].gd-no-anim [data-geminidesk-mode-switch="thumb"]{transition:none!important}
         bard-sidenav [data-geminidesk-mode-switch="btn"],[data-geminidesk-mode-switch="btn"]{position:relative!important;z-index:1!important;width:100%!important;height:100%!important;margin:0!important;padding:0 10px!important;border:none!important;border-radius:9999px!important;background:transparent!important;background-color:transparent!important;box-shadow:none!important;color:rgba(255,255,255,0.68)!important;font-family:'Google Sans Flex','Google Sans','Segoe UI',sans-serif!important;font-size:13px!important;font-weight:500!important;line-height:17px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;cursor:pointer!important;user-select:none!important;outline:none!important;box-sizing:border-box!important;transition:color 180ms ease!important}
         bard-sidenav [data-geminidesk-mode-switch="btn"]:hover,[data-geminidesk-mode-switch="btn"]:hover{background:transparent!important;color:rgba(255,255,255,0.94)!important}
         bard-sidenav [data-geminidesk-mode-switch="btn"][aria-selected="true"],[data-geminidesk-mode-switch="btn"][aria-selected="true"]{background:transparent!important;color:#FFFFFF!important}
+        :root[data-geminidesk-theme="light"] [data-geminidesk-mode-switch="pill"],body.light-theme [data-geminidesk-mode-switch="pill"]{background:rgba(15,23,42,0.055)!important;border:1px solid rgba(15,23,42,0.08)!important;box-shadow:inset 0 1px 2px rgba(15,23,42,0.05)!important}
+        :root[data-geminidesk-theme="light"] [data-geminidesk-mode-switch="thumb"],body.light-theme [data-geminidesk-mode-switch="thumb"]{background:rgba(255,255,255,0.96)!important;border:1px solid rgba(15,23,42,0.08)!important;box-shadow:0 2px 8px rgba(15,23,42,0.10),0 1px 2px rgba(15,23,42,0.05)!important}
+        :root[data-geminidesk-theme="light"] bard-sidenav [data-geminidesk-mode-switch="btn"],:root[data-geminidesk-theme="light"] [data-geminidesk-mode-switch="btn"],body.light-theme bard-sidenav [data-geminidesk-mode-switch="btn"],body.light-theme [data-geminidesk-mode-switch="btn"]{color:#5F6368!important}
+        :root[data-geminidesk-theme="light"] bard-sidenav [data-geminidesk-mode-switch="btn"]:hover,:root[data-geminidesk-theme="light"] [data-geminidesk-mode-switch="btn"]:hover,body.light-theme bard-sidenav [data-geminidesk-mode-switch="btn"]:hover,body.light-theme [data-geminidesk-mode-switch="btn"]:hover{background:transparent!important;color:#1F1F1F!important}
+        :root[data-geminidesk-theme="light"] bard-sidenav [data-geminidesk-mode-switch="btn"][aria-selected="true"],:root[data-geminidesk-theme="light"] [data-geminidesk-mode-switch="btn"][aria-selected="true"],body.light-theme bard-sidenav [data-geminidesk-mode-switch="btn"][aria-selected="true"],body.light-theme [data-geminidesk-mode-switch="btn"][aria-selected="true"]{background:transparent!important;color:#1F1F1F!important}
         [data-geminidesk-mode-switch="btn"] svg{flex-shrink:0!important;display:block!important}
         """;
 
-    private static string BuildDocumentCreatedScript(string css)
+    private static string BuildDocumentCreatedScript(string css, string initialTheme)
     {
         string cssJson = JsonSerializer.Serialize(css);
         string builtinCssJson = JsonSerializer.Serialize(BuiltinSwitcherCss);
+        string initialThemeJson = JsonSerializer.Serialize(initialTheme);
         return $$"""
             (() => {
                 if (location.hostname !== 'gemini.google.com' && !location.hostname.endsWith('.gemini.google.com')) return;
@@ -218,7 +268,84 @@ public sealed class CssManager : IDisposable
                 const BUILTIN_STYLE_ID = 'geminidesk-builtin-css';
                 const STYLE_ID = 'geminidesk-custom-css';
                 const BUILTIN_CSS = {{builtinCssJson}};
+                const INITIAL_THEME = {{initialThemeJson}};
                 window.__geminiDeskCssText = {{cssJson}};
+
+                if (document.documentElement && !document.documentElement.getAttribute('data-geminidesk-theme')) {
+                    document.documentElement.setAttribute('data-geminidesk-theme', INITIAL_THEME);
+                }
+
+                function parseColorLuminance(col) {
+                    if (!col) return null;
+                    const s = col.trim();
+                    const rgb = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+                    if (rgb) {
+                        return 0.299 * Number(rgb[1]) + 0.587 * Number(rgb[2]) + 0.114 * Number(rgb[3]);
+                    }
+                    const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+                    if (hex) {
+                        let h = hex[1];
+                        if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+                        const r = parseInt(h.slice(0, 2), 16);
+                        const g = parseInt(h.slice(2, 4), 16);
+                        const b = parseInt(h.slice(4, 6), 16);
+                        return 0.299 * r + 0.587 * g + 0.114 * b;
+                    }
+                    return null;
+                }
+
+                function detectGeminiTheme() {
+                    const body = document.body;
+                    const host = document.querySelector('.theme-host');
+                    const hasLight = (body && body.classList.contains('light-theme')) ||
+                                     (host && host.classList.contains('light-theme'));
+                    const hasDark = (body && body.classList.contains('dark-theme')) ||
+                                    (host && host.classList.contains('dark-theme'));
+                    if (hasLight && !hasDark) return 'light';
+                    if (hasDark && !hasLight) return 'dark';
+
+                    // Only inspect computed styles once Gemini's Angular shell is mounted (prevents pre-boot black-text false light flash).
+                    const appMounted = !!(host || document.querySelector('bard-sidenav, chat-window, input-area-container, main'));
+                    if (!appMounted) return INITIAL_THEME || 'dark';
+
+                    try {
+                        const probe = host || document.querySelector('bard-sidenav, chat-window, main') || body;
+                        if (probe) {
+                            const cs = getComputedStyle(probe);
+                            const onSurface = cs.getPropertyValue('--gem-sys-color--on-surface') ||
+                                              cs.getPropertyValue('--lumi-sys-color--on-surface') || '';
+                            const tokenLum = parseColorLuminance(onSurface);
+                            if (tokenLum !== null) {
+                                return tokenLum < 128 ? 'light' : 'dark';
+                            }
+                            const scheme = (cs.colorScheme || '').toLowerCase();
+                            if (scheme === 'light') return 'light';
+                            if (scheme === 'dark') return 'dark';
+                            const textLum = parseColorLuminance(cs.color);
+                            if (textLum !== null) {
+                                return textLum < 128 ? 'light' : 'dark';
+                            }
+                        }
+                    } catch (_) {}
+                    return INITIAL_THEME || 'dark';
+                }
+
+                function syncGeminiTheme(forcePost) {
+                    try {
+                        const theme = detectGeminiTheme();
+                        if (document.documentElement && document.documentElement.getAttribute('data-geminidesk-theme') !== theme) {
+                            document.documentElement.setAttribute('data-geminidesk-theme', theme);
+                        }
+                        if (forcePost || window.__geminiDeskLastTheme !== theme) {
+                            window.__geminiDeskLastTheme = theme;
+                            if (window.chrome && window.chrome.webview) {
+                                window.chrome.webview.postMessage({ type: 'theme_changed', theme });
+                            }
+                        }
+                    } catch (_) {}
+                }
+
+                window.__geminiDeskSyncTheme = syncGeminiTheme;
 
                 let applying = false;
 
@@ -274,6 +401,10 @@ public sealed class CssManager : IDisposable
                             e.preventDefault();
                             e.stopPropagation();
                             window.chrome.webview.postMessage({ type: 'new_chat' });
+                        } else if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key === ',') {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            window.chrome.webview.postMessage({ type: 'open_settings' });
                         } else if (e.key === 'Escape' && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
                             const hasOpenOverlay = document.querySelector('.cdk-overlay-pane [role="menu"], .cdk-overlay-pane [role="dialog"], .cdk-overlay-pane [role="listbox"]');
                             if (!hasOpenOverlay) {
@@ -285,55 +416,388 @@ public sealed class CssManager : IDisposable
 
                 window.__geminiDeskApplyCss = applyCss;
 
+                let sidenavAnimUntil = 0;
+                let sidenavOpeningFlushUntil = 0;
+                const queuedIdleCallbacks = new Map();
+
+                // 1) Smart requestIdleCallback scheduler:
+                //    - Track pending rIC callbacks so when sidebar OPENS we flush them immediately BEFORE frame 1
+                //      of the GPU glide (so Notebooks is already mounted — ZERO late pop-in & ZERO mid-glide stall!).
+                //    - Once the 240ms GPU glide is in motion, defer any subsequent non-urgent idle work until after the glide.
+                if (!window.__geminiDeskRicPatched && typeof window.requestIdleCallback === 'function') {
+                    window.__geminiDeskRicPatched = true;
+                    const origRIC = window.requestIdleCallback.bind(window);
+                    const origCancelRIC = typeof window.cancelIdleCallback === 'function' ? window.cancelIdleCallback.bind(window) : null;
+                    let fakeRicId = 900000;
+
+                    window.__geminiDeskFlushIdle = function() {
+                        if (queuedIdleCallbacks.size === 0) return 0;
+                        const items = Array.from(queuedIdleCallbacks.values());
+                        queuedIdleCallbacks.clear();
+                        for (const item of items) {
+                            if (origCancelRIC && item.nativeId) {
+                                try { origCancelRIC(item.nativeId); } catch (_) {}
+                            }
+                            try {
+                                item.cb({ didTimeout: true, timeRemaining: () => 50 });
+                            } catch (_) {}
+                        }
+                        return items.length;
+                    };
+
+                    if (origCancelRIC) {
+                        window.cancelIdleCallback = function(id) {
+                            const item = queuedIdleCallbacks.get(id);
+                            if (item) {
+                                queuedIdleCallbacks.delete(id);
+                                if (item.nativeId) {
+                                    try { origCancelRIC(item.nativeId); } catch (_) {}
+                                }
+                                return;
+                            }
+                            return origCancelRIC(id);
+                        };
+                    }
+
+                    window.requestIdleCallback = function(cb, opts) {
+                        if (typeof cb !== 'function') return origRIC(cb, opts);
+                        const id = ++fakeRicId;
+                        if (Date.now() < sidenavOpeningFlushUntil) {
+                            Promise.resolve().then(() => {
+                                try { cb({ didTimeout: true, timeRemaining: () => 50 }); } catch (_) {}
+                            });
+                            return id;
+                        }
+                        const entry = { id, cb, opts, nativeId: 0 };
+                        queuedIdleCallbacks.set(id, entry);
+                        const scheduleNative = () => {
+                            if (!queuedIdleCallbacks.has(id)) return;
+                            entry.nativeId = origRIC(function(deadline) {
+                                if (!queuedIdleCallbacks.has(id)) return;
+                                const rem = sidenavAnimUntil - Date.now();
+                                if (rem > 0) {
+                                    setTimeout(scheduleNative, rem + 24);
+                                    return;
+                                }
+                                queuedIdleCallbacks.delete(id);
+                                return cb(deadline);
+                            }, opts);
+                        };
+                        scheduleNative();
+                        return id;
+                    };
+                }
+
+                // 2) Intercept Angular's 30-frame `width` WAAPI animation on bard-sidenav on desktop (>= 960px)
+                //    so we drive a 100% GPU-composited clip-path + translate3d FLIP animation with ZERO per-frame reflows!
+                const origElemAnimate = Element.prototype.animate;
+                if (!window.__geminiDeskAnimatePatched && typeof origElemAnimate === 'function') {
+                    window.__geminiDeskAnimatePatched = true;
+                    Element.prototype.animate = function(keyframes, options) {
+                        if (this && this.tagName === 'BARD-SIDENAV' && window.innerWidth >= 960) {
+                            const kfArr = Array.isArray(keyframes) ? keyframes : (keyframes ? [keyframes] : []);
+                            const touchesWidth = kfArr.some(k => k && ('width' in k));
+                            if (touchesWidth) {
+                                return origElemAnimate.call(this, [{ opacity: 1 }, { opacity: 1 }], { duration: 1, fill: 'none' });
+                            }
+                        }
+                        return origElemAnimate.call(this, keyframes, options);
+                    };
+                }
+
+                function beginSidenavAnimationWindow(ms, isOpening) {
+                    if (isOpening) {
+                        sidenavOpeningFlushUntil = Date.now() + 60;
+                    } else {
+                        sidenavAnimUntil = Math.max(sidenavAnimUntil, Date.now() + (ms || 290));
+                    }
+                }
+
+                // 3) Pure GPU-composited sidebar open/close controller (clip-path on card + translate3d FLIP on chat content)
+                function installGpuSidenavController() {
+                    const sidenav = document.querySelector('bard-sidenav');
+                    const container = document.querySelector('bard-sidenav-container');
+                    if (!sidenav || !container || sidenav.__gdGpuBound) return;
+                    sidenav.__gdGpuBound = true;
+
+                    let lastOpen = sidenav.classList.contains('sidenav-open');
+                    if (window.innerWidth >= 960) {
+                        container.classList.toggle('gd-content-open', lastOpen);
+                    }
+
+                    let settleTimer = null;
+                    let startRafId = 0;
+                    let activeClipAnim = null;
+                    let activeCapAnim = null;
+                    let activeContentAnims = [];
+
+                    const cancelActive = () => {
+                        if (startRafId) { cancelAnimationFrame(startRafId); startRafId = 0; }
+                        if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+                        sidenav.style.clipPath = '';
+                        if (activeClipAnim) { try { activeClipAnim.cancel(); } catch (_) {} activeClipAnim = null; }
+                        if (activeCapAnim) { try { activeCapAnim.cancel(); } catch (_) {} activeCapAnim = null; }
+                        for (const a of activeContentAnims) {
+                            try { a.cancel(); } catch (_) {}
+                        }
+                        activeContentAnims = [];
+                    };
+
+                    const readWidths = () => {
+                        const cs = getComputedStyle(sidenav);
+                        const openW = parseFloat(cs.getPropertyValue('--bard-sidenav-open-width')) || 288;
+                        const closedW = parseFloat(cs.getPropertyValue('--bard-sidenav-closed-width')) || 52;
+                        const diff = Math.max(120, Math.round(openW - closedW));
+                        return { openW: Math.round(openW), closedW: Math.round(closedW), diff };
+                    };
+
+                    const syncVars = (w) => {
+                        document.documentElement.style.setProperty('--gd-sidenav-open-w', w.openW + 'px');
+                        document.documentElement.style.setProperty('--gd-sidenav-closed-w', w.closedW + 'px');
+                        document.documentElement.style.setProperty('--gd-content-open-pad', (w.openW + 10) + 'px');
+                        document.documentElement.style.setProperty('--gd-content-closed-pad', (w.closedW + 10) + 'px');
+                    };
+                    syncVars(readWidths());
+
+                    const runGpuMorph = (isOpen) => {
+                        if (window.innerWidth < 960) {
+                            cancelActive();
+                            sidenav.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+                            container.classList.remove('gd-content-open');
+                            return;
+                        }
+
+                        cancelActive();
+                        const w = readWidths();
+                        syncVars(w);
+                        const isRtl = (document.documentElement.dir || document.body.dir || getComputedStyle(document.documentElement).direction) === 'rtl';
+                        const dur = 240;
+                        const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+                        const dx = Math.round(w.diff / 2) * (isRtl ? -1 : 1);
+                        const closedR = Math.ceil(w.closedW / 2);
+                        const clipClosed = isRtl
+                            ? `inset(0px 0px 0px ${w.diff}px round ${closedR}px)`
+                            : `inset(0px ${w.diff}px 0px 0px round ${closedR}px)`;
+                        const clipOpen = 'inset(0px 0px 0px 0px round 22px)';
+                        const capClosed = isRtl
+                            ? `translate3d(${w.diff}px, 0, 0)`
+                            : `translate3d(${-w.diff}px, 0, 0)`;
+                        const capOpen = 'translate3d(0px, 0, 0)';
+                        const scroller = document.querySelector('infinite-scroller.chat-history');
+                        const inputC = document.querySelector('input-container');
+                        const contentTargets = [scroller, inputC].filter(Boolean);
+
+                        if (isOpen) {
+                            // Flush Angular @defer (Notebooks) immediately while card is held clipped at 52px for 1 frame,
+                            // then start the locked 90/120fps GPU glide once Notebooks is already mounted (ZERO pop-in, ZERO mid-glide stall!)
+                            sidenavOpeningFlushUntil = Date.now() + 50;
+                            container.classList.remove('gd-content-open');
+                            sidenav.classList.add('gd-hold-open-width', 'gd-gpu-animating');
+                            sidenav.style.clipPath = clipClosed;
+
+                            if (typeof window.__geminiDeskFlushIdle === 'function') {
+                                window.__geminiDeskFlushIdle();
+                            }
+
+                            startRafId = requestAnimationFrame(() => {
+                                startRafId = 0;
+                                if (!lastOpen || window.innerWidth < 960) {
+                                    sidenav.style.clipPath = '';
+                                    return;
+                                }
+                                if (typeof window.__geminiDeskFlushIdle === 'function') {
+                                    window.__geminiDeskFlushIdle();
+                                }
+                                sidenavOpeningFlushUntil = 0;
+                                sidenavAnimUntil = Math.max(sidenavAnimUntil, Date.now() + dur + 45);
+                                sidenav.style.clipPath = '';
+                                activeClipAnim = origElemAnimate.call(
+                                    sidenav,
+                                    [{ clipPath: clipClosed }, { clipPath: clipOpen }],
+                                    { duration: dur, easing: ease, fill: 'forwards' }
+                                );
+                                try {
+                                    activeCapAnim = origElemAnimate.call(
+                                        sidenav,
+                                        [{ transform: capClosed }, { transform: capOpen }],
+                                        { duration: dur, easing: ease, fill: 'forwards', pseudoElement: '::after' }
+                                    );
+                                } catch (_) {}
+                                for (const el of contentTargets) {
+                                    activeContentAnims.push(origElemAnimate.call(
+                                        el,
+                                        [{ transform: 'translate3d(0px, 0, 0)' }, { transform: `translate3d(${dx}px, 0, 0)` }],
+                                        { duration: dur, easing: ease, fill: 'forwards' }
+                                    ));
+                                }
+                                settleTimer = setTimeout(() => {
+                                    settleTimer = null;
+                                    sidenav.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+                                    if (activeClipAnim) { try { activeClipAnim.cancel(); } catch (_) {} activeClipAnim = null; }
+                                    if (activeCapAnim) { try { activeCapAnim.cancel(); } catch (_) {} activeCapAnim = null; }
+                                    if (lastOpen && window.innerWidth >= 960) {
+                                        container.classList.add('gd-content-open');
+                                    }
+                                    for (const a of activeContentAnims) { try { a.cancel(); } catch (_) {} }
+                                    activeContentAnims = [];
+                                    tagBrandLogosFast();
+                                }, dur + 16);
+                            });
+                        } else {
+                            // Commit closed padding ONCE immediately, FLIP chat content smoothly from open center -> closed center on GPU!
+                            sidenavOpeningFlushUntil = 0;
+                            sidenav.style.clipPath = '';
+                            beginSidenavAnimationWindow(dur + 45, false);
+                            sidenav.classList.add('gd-hold-open-width', 'gd-gpu-animating');
+                            container.classList.remove('gd-content-open');
+                            activeClipAnim = origElemAnimate.call(
+                                sidenav,
+                                [{ clipPath: clipOpen }, { clipPath: clipClosed }],
+                                { duration: dur, easing: ease, fill: 'forwards' }
+                            );
+                            try {
+                                activeCapAnim = origElemAnimate.call(
+                                    sidenav,
+                                    [{ transform: capOpen }, { transform: capClosed }],
+                                    { duration: dur, easing: ease, fill: 'forwards', pseudoElement: '::after' }
+                                );
+                            } catch (_) {}
+                            for (const el of contentTargets) {
+                                activeContentAnims.push(origElemAnimate.call(
+                                    el,
+                                    [{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }],
+                                    { duration: dur, easing: ease }
+                                ));
+                            }
+                            settleTimer = setTimeout(() => {
+                                settleTimer = null;
+                                sidenav.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+                                if (activeClipAnim) { try { activeClipAnim.cancel(); } catch (_) {} activeClipAnim = null; }
+                                if (activeCapAnim) { try { activeCapAnim.cancel(); } catch (_) {} activeCapAnim = null; }
+                                for (const a of activeContentAnims) { try { a.cancel(); } catch (_) {} }
+                                activeContentAnims = [];
+                                tagBrandLogosFast();
+                            }, dur + 16);
+                        }
+                    };
+
+                    const classObs = new MutationObserver(() => {
+                        const isOpen = sidenav.classList.contains('sidenav-open');
+                        if (isOpen === lastOpen) return;
+                        lastOpen = isOpen;
+                        runGpuMorph(isOpen);
+                    });
+                    classObs.observe(sidenav, { attributes: true, attributeFilter: ['class'] });
+
+                    window.addEventListener('resize', () => {
+                        if (window.innerWidth < 960) {
+                            cancelActive();
+                            sidenav.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+                            container.classList.remove('gd-content-open');
+                        } else {
+                            container.classList.toggle('gd-content-open', sidenav.classList.contains('sidenav-open'));
+                        }
+                    }, { passive: true });
+                }
+
+                function tagBrandLogosFast() {
+                    try {
+                        // Clean up any stray tags inside top-bar-actions (e.g. Task "Computer" button or conversation "..." menu)
+                        for (const stray of document.querySelectorAll('top-bar-actions [data-geminidesk-brand-logo], computer-use-action-menu [data-geminidesk-brand-logo]')) {
+                            stray.removeAttribute('data-geminidesk-brand-logo');
+                        }
+                        // Strict selector targeting ONLY Gemini's top-left floating brand logo / sidenav toggle
+                        const brandCandidates = document.querySelectorAll('bard-logo:not([data-geminidesk-brand-logo]), [data-test-id*="bard-logo" i]:not([data-geminidesk-brand-logo]), [data-test-id*="side-nav-menu-button" i]:not([data-geminidesk-brand-logo]), a.side-nav-sparkle-button:not([data-geminidesk-brand-logo]), button.side-nav-sparkle-button:not([data-geminidesk-brand-logo]), a[href="/app"]:not([data-geminidesk-brand-logo]), a[href^="/app?"]:not([data-geminidesk-brand-logo]), button[aria-label*="sidebar" i]:not([data-geminidesk-brand-logo]), button[aria-label*="navigation" i]:not([data-geminidesk-brand-logo])');
+                        for (const el of brandCandidates) {
+                            if (el.closest('side-navigation-content, bard-sidenav, top-bar-actions, computer-use-action-menu, remy-plan-pill, chat-window, input-area-container, .cdk-overlay-container, [data-geminidesk-brand-logo="1"]')) continue;
+                            el.setAttribute('data-geminidesk-brand-logo', '1');
+                        }
+                    } catch (_) {}
+                }
+
+                function tagOverlaysFast() {
+                    try {
+                        const panes = document.querySelectorAll('.cdk-overlay-pane');
+                        for (const pane of panes) {
+                            if (pane.childElementCount === 0) continue;
+                            const tooltipEl = pane.querySelector('[role="tooltip"], .mdc-tooltip__surface, .mat-mdc-tooltip-surface, mat-tooltip-component');
+                            if (tooltipEl) {
+                                if (pane.getAttribute('data-geminidesk-overlay') !== 'tooltip') {
+                                    pane.setAttribute('data-geminidesk-overlay', 'tooltip');
+                                }
+                                continue;
+                            }
+                            const highlightAsk = pane.querySelector('highlight-to-ask-menu');
+                            if (highlightAsk) {
+                                if (highlightAsk.getAttribute('data-geminidesk-overlay') !== 'highlight-ask') {
+                                    highlightAsk.setAttribute('data-geminidesk-overlay', 'highlight-ask');
+                                }
+                                continue;
+                            }
+                            if (pane.classList.contains('image-expansion-dialog-panel') || pane.querySelector('expansion-dialog')) {
+                                const dlgSurf = pane.querySelector('.mat-mdc-dialog-surface');
+                                if (dlgSurf && dlgSurf.getAttribute('data-geminidesk-overlay') !== 'image-lightbox') {
+                                    dlgSurf.setAttribute('data-geminidesk-overlay', 'image-lightbox');
+                                }
+                                continue;
+                            }
+                            const menuTarget = pane.querySelector('.mat-mdc-menu-panel, .mdc-menu-surface, .mat-mdc-select-panel, .mat-mdc-dialog-surface, [role="menu"], [role="listbox"]')
+                                || pane.firstElementChild;
+                            if (menuTarget && menuTarget.getAttribute('data-geminidesk-overlay') !== 'glass-menu' &&
+                                menuTarget.querySelector('button, [role="menuitem"], [role="option"], [role="switch"], a, textarea, input')) {
+                                menuTarget.setAttribute('data-geminidesk-overlay', 'glass-menu');
+                            }
+                        }
+                    } catch (_) {}
+                }
+
                 function markGeminiDeskDom() {
                     try {
                         // 1) Tag exact "Get app" promo button/link so CSS can reliably hide it
-                        const candidates = document.querySelectorAll('button, a, [role="button"], [data-test-id*="get-app" i], upsell-button, get-app-button');
+                        const candidates = document.querySelectorAll('button:not([data-geminidesk-hidden]), a:not([data-geminidesk-hidden]), [data-test-id*="get-app" i]:not([data-geminidesk-hidden]), upsell-button:not([data-geminidesk-hidden]), get-app-button:not([data-geminidesk-hidden])');
                         for (const el of candidates) {
+                            const aria = (el.getAttribute('aria-label') || '').trim().toLowerCase();
+                            const tag = el.tagName;
+                            if (tag === 'GET-APP-BUTTON' || tag === 'UPSELL-BUTTON' ||
+                                aria.includes('get app') || aria.includes('get the app') || aria.includes('download app')) {
+                                el.setAttribute('data-geminidesk-hidden', 'get-app');
+                                continue;
+                            }
                             const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                            const aria = (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                            const isGetApp = txt === 'get app' || txt === 'download app' ||
-                                             aria === 'get app' || aria.includes('get app') ||
-                                             aria.includes('get the app') || aria.includes('download app') ||
-                                             el.tagName === 'GET-APP-BUTTON' || el.tagName === 'UPSELL-BUTTON';
-                            if (isGetApp && txt.length <= 32) {
-                                if (el.getAttribute('data-geminidesk-hidden') !== 'get-app') {
-                                    el.setAttribute('data-geminidesk-hidden', 'get-app');
+                            if (txt === 'get app' || txt === 'download app') {
+                                el.setAttribute('data-geminidesk-hidden', 'get-app');
+                            }
+                        }
+
+                        // 2) Tag the Chat | Task segmented pill container & segments (skip expensive scan once tagged)
+                        if (!document.querySelector('[data-geminidesk-pill="container"]')) {
+                            const buttons = document.querySelectorAll('button, [role="tab"], [role="radio"], [role="button"]');
+                            let chatBtn = null;
+                            let taskBtn = null;
+                            for (const btn of buttons) {
+                                const txt = (btn.textContent || '').trim().toLowerCase();
+                                if (txt === 'chat') {
+                                    chatBtn = btn;
+                                } else if (txt === 'task') {
+                                    taskBtn = btn;
                                 }
+                                if (chatBtn && taskBtn) break;
                             }
-                        }
 
-                        // 2) Tag the Chat | Task segmented pill container & segments semantically
-                        const buttons = document.querySelectorAll('button, [role="tab"], [role="radio"], [role="button"]');
-                        let chatBtn = null;
-                        let taskBtn = null;
-                        for (const btn of buttons) {
-                            const txt = (btn.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                            if (txt === 'chat' && btn.offsetParent !== null) {
-                                chatBtn = btn;
-                            } else if (txt === 'task' && btn.offsetParent !== null) {
-                                taskBtn = btn;
-                            }
-                        }
-
-                        if (chatBtn && taskBtn) {
-                            let container = chatBtn.parentElement;
-                            for (let depth = 0; depth < 4 && container; depth++) {
-                                if (container.contains(taskBtn)) {
-                                    const containerText = (container.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-                                    if (containerText.length <= 24) {
-                                        if (container.getAttribute('data-geminidesk-pill') !== 'container') {
+                            if (chatBtn && taskBtn) {
+                                let container = chatBtn.parentElement;
+                                for (let depth = 0; depth < 4 && container; depth++) {
+                                    if (container.contains(taskBtn)) {
+                                        const containerText = (container.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                                        if (containerText.length <= 24) {
                                             container.setAttribute('data-geminidesk-pill', 'container');
+                                            chatBtn.setAttribute('data-geminidesk-pill', 'segment');
+                                            taskBtn.setAttribute('data-geminidesk-pill', 'segment');
                                         }
-                                        for (const seg of [chatBtn, taskBtn]) {
-                                            if (seg.getAttribute('data-geminidesk-pill') !== 'segment') {
-                                                seg.setAttribute('data-geminidesk-pill', 'segment');
-                                            }
-                                        }
+                                        break;
                                     }
-                                    break;
+                                    container = container.parentElement;
                                 }
-                                container = container.parentElement;
                             }
                         }
 
@@ -491,26 +955,12 @@ public sealed class CssManager : IDisposable
                             }
                         }
 
-                        // 3) Tag Angular CDK overlay panes (tooltips & popup menus/submenus like Model Picker, Thinking level, More tools)
-                        const panes = document.querySelectorAll('.cdk-overlay-pane');
-                        for (const pane of panes) {
-                            const rect = pane.getBoundingClientRect();
-                            if (rect.width <= 0 && rect.height <= 0) continue;
-                            const tooltipEl = pane.querySelector('[role="tooltip"], .mdc-tooltip__surface, .mat-mdc-tooltip-surface, mat-tooltip-component');
-                            if (tooltipEl) {
-                                if (pane.getAttribute('data-geminidesk-overlay') !== 'tooltip') {
-                                    pane.setAttribute('data-geminidesk-overlay', 'tooltip');
-                                }
-                                continue;
-                            }
-                            const menuTarget = pane.querySelector('.mat-mdc-menu-panel, .mdc-menu-surface, .mat-mdc-select-panel, .mat-mdc-dialog-surface, [role="menu"], [role="listbox"]')
-                                || pane.firstElementChild;
-                            if (menuTarget && menuTarget.querySelector('button, [role="menuitem"], [role="option"], [role="switch"], a')) {
-                                if (menuTarget.getAttribute('data-geminidesk-overlay') !== 'glass-menu') {
-                                    menuTarget.setAttribute('data-geminidesk-overlay', 'glass-menu');
-                                }
-                            }
-                        }
+                        // 2c) Clean up any legacy synthetic dock and keep Gemini's own viewport-fixed top-left logo aligned
+                        const legacyDock = document.querySelector('[data-geminidesk-dock="rail"]');
+                        if (legacyDock) legacyDock.remove();
+                        installGpuSidenavController();
+                        tagBrandLogosFast();
+                        tagOverlaysFast();
                     } catch (_) {
                         // Never interfere with page execution
                     }
@@ -518,14 +968,22 @@ public sealed class CssManager : IDisposable
 
                 window.__geminiDeskMarkDom = markGeminiDeskDom;
 
-                let domMarkQueued = false;
-                function scheduleDomMark() {
-                    if (domMarkQueued) return;
-                    domMarkQueued = true;
-                    requestAnimationFrame(() => {
-                        domMarkQueued = false;
-                        markGeminiDeskDom();
-                    });
+                let domMarkTimer = null;
+                function scheduleDomMark(delayMs) {
+                    if (domMarkTimer !== null) return;
+                    const wait = Math.max(delayMs || 180, sidenavAnimUntil - Date.now() + 40);
+                    domMarkTimer = setTimeout(() => {
+                        domMarkTimer = null;
+                        if (Date.now() < sidenavAnimUntil) {
+                            scheduleDomMark(120);
+                            return;
+                        }
+                        if (typeof requestIdleCallback === 'function') {
+                            requestIdleCallback(() => markGeminiDeskDom(), { timeout: 300 });
+                        } else {
+                            markGeminiDeskDom();
+                        }
+                    }, wait);
                 }
 
                 function installObserver() {
@@ -547,10 +1005,72 @@ public sealed class CssManager : IDisposable
                     }
 
                     if (!window.__geminiDeskDomObserver && document.body) {
-                        const domObserver = new MutationObserver(() => scheduleDomMark());
-                        domObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-pressed', 'aria-checked', 'class'] });
+                        // Separate lightweight theme observer on body only (never triggered by sidebar class toggles!)
+                        const bodyThemeObs = new MutationObserver(() => syncGeminiTheme(false));
+                        bodyThemeObs.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+                        // Child-list observer ONLY (ignores all attribute/class animations during sidebar open/close for 120fps smoothness!)
+                        const domObserver = new MutationObserver((mutations) => {
+                            let hasOverlay = false;
+                            let hasNewNodes = false;
+                            let hasTopBrandNode = false;
+                            for (const m of mutations) {
+                                if (m.addedNodes && m.addedNodes.length > 0) {
+                                    hasNewNodes = true;
+                                    const t = m.target;
+                                    if (t && t.classList && (t.classList.contains('cdk-overlay-container') || t.classList.contains('cdk-overlay-pane'))) {
+                                        hasOverlay = true;
+                                    } else if (t && t.closest && !t.closest('bard-sidenav, side-navigation-content, chat-window, infinite-scroller')) {
+                                        hasTopBrandNode = true;
+                                    }
+                                }
+                            }
+                            if (hasOverlay) tagOverlaysFast();
+                            if (hasTopBrandNode) tagBrandLogosFast();
+                            if (hasNewNodes && Date.now() >= sidenavAnimUntil) {
+                                scheduleDomMark(260);
+                            }
+                        });
+                        domObserver.observe(document.body, { childList: true, subtree: true });
                         window.__geminiDeskDomObserver = domObserver;
+                        syncGeminiTheme(true);
                         markGeminiDeskDom();
+                    }
+
+                    if (!window.__geminiDeskThemeMediaInstalled) {
+                        window.__geminiDeskThemeMediaInstalled = true;
+                        if (window.matchMedia) {
+                            try {
+                                window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+                                    setTimeout(() => syncGeminiTheme(true), 80);
+                                });
+                            } catch (_) {}
+                        }
+                        if (document.documentElement) {
+                            try {
+                                const htmlObs = new MutationObserver(() => syncGeminiTheme(false));
+                                htmlObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+                            } catch (_) {}
+                        }
+                        document.addEventListener('pointerdown', (ev) => {
+                            const t = ev.target;
+                            if (!t || !t.closest) return;
+                            const sn = t.closest('bard-sidenav, .mat-drawer.mat-sidenav');
+                            const isBrand = t.closest('[data-geminidesk-brand-logo="1"]');
+                            const btn = t.closest('button, [role="button"]');
+                            const aria = btn ? (btn.getAttribute('aria-label') || btn.getAttribute('mattooltip') || btn.title || '').toLowerCase() : '';
+                            const isToggleBtn = aria.includes('menu') || aria.includes('sidebar') || aria.includes('navigation') || aria.includes('collapse') || aria.includes('expand') || aria.includes('القائمة') || aria.includes('الشريط');
+                            if (isBrand || isToggleBtn || (sn && !sn.classList.contains('sidenav-open'))) {
+                                const isExpanding = !!(sn && !sn.classList.contains('sidenav-open')) || (isBrand && !document.querySelector('bard-sidenav.sidenav-open'));
+                                beginSidenavAnimationWindow(290, isExpanding);
+                            }
+                        }, true);
+                        document.addEventListener('click', (ev) => {
+                            if (ev.target && ev.target.closest && ev.target.closest('.cdk-overlay-pane, [role="menu"], [role="dialog"]')) {
+                                setTimeout(() => syncGeminiTheme(false), 120);
+                                setTimeout(() => syncGeminiTheme(false), 380);
+                            }
+                        }, true);
                     }
                 }
 

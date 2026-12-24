@@ -19,18 +19,47 @@ public static partial class PillMarkdownRenderer
     private static readonly FontFamily MonoFont = new("Consolas, Cascadia Mono");
     private static readonly FontFamily MathFont = new("Cambria Math, Segoe UI Variable Text, Segoe UI");
 
-    private static readonly Brush PrimaryTextBrush = Freeze(Color.FromRgb(0xEC, 0xEE, 0xF0));
-    private static readonly Brush HeadingBrush = Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF));
-    private static readonly Brush MutedTextBrush = Freeze(Color.FromRgb(0x9A, 0xA0, 0xA6));
-    private static readonly Brush AccentBrush = Freeze(Color.FromRgb(0xA8, 0xC7, 0xFA));
-    private static readonly Brush InlineCodeBg = Freeze(Color.FromRgb(0x21, 0x24, 0x2B));
-    private static readonly Brush CodeBlockBg = Freeze(Color.FromRgb(0x0D, 0x0F, 0x14));
-    private static readonly Brush CodeBlockBorder = Freeze(Color.FromRgb(0x23, 0x26, 0x2E));
-    private static readonly Brush MathBlockBg = Freeze(Color.FromRgb(0x0B, 0x0E, 0x16));
-    private static readonly Brush MathBlockBorder = Freeze(Color.FromRgb(0x1E, 0x24, 0x33));
-    private static readonly Brush MathTextBrush = Freeze(Color.FromRgb(0xF3, 0xF5, 0xF8));
-    private static readonly Brush QuoteBorderBrush = Freeze(Color.FromRgb(0x4E, 0x55, 0x62));
-    private static readonly Brush DividerBrush = Freeze(Color.FromRgb(0x23, 0x26, 0x2C));
+    private sealed record MarkdownPalette(
+        Brush PrimaryText,
+        Brush Heading,
+        Brush MutedText,
+        Brush Accent,
+        Brush InlineCodeBg,
+        Brush CodeBlockBg,
+        Brush CodeBlockBorder,
+        Brush MathBlockBg,
+        Brush MathBlockBorder,
+        Brush MathText,
+        Brush QuoteBorder,
+        Brush Divider);
+
+    private static readonly MarkdownPalette DarkPalette = new(
+        PrimaryText: Freeze(Color.FromRgb(0xEC, 0xEE, 0xF0)),
+        Heading: Freeze(Color.FromRgb(0xFF, 0xFF, 0xFF)),
+        MutedText: Freeze(Color.FromRgb(0x9A, 0xA0, 0xA6)),
+        Accent: Freeze(Color.FromRgb(0xA8, 0xC7, 0xFA)),
+        InlineCodeBg: Freeze(Color.FromRgb(0x21, 0x24, 0x2B)),
+        CodeBlockBg: Freeze(Color.FromRgb(0x0D, 0x0F, 0x14)),
+        CodeBlockBorder: Freeze(Color.FromRgb(0x23, 0x26, 0x2E)),
+        MathBlockBg: Freeze(Color.FromRgb(0x0B, 0x0E, 0x16)),
+        MathBlockBorder: Freeze(Color.FromRgb(0x1E, 0x24, 0x33)),
+        MathText: Freeze(Color.FromRgb(0xF3, 0xF5, 0xF8)),
+        QuoteBorder: Freeze(Color.FromRgb(0x4E, 0x55, 0x62)),
+        Divider: Freeze(Color.FromRgb(0x23, 0x26, 0x2C)));
+
+    private static readonly MarkdownPalette LightPalette = new(
+        PrimaryText: Freeze(Color.FromRgb(0x1F, 0x1F, 0x1F)),
+        Heading: Freeze(Color.FromRgb(0x11, 0x13, 0x15)),
+        MutedText: Freeze(Color.FromRgb(0x5F, 0x63, 0x68)),
+        Accent: Freeze(Color.FromRgb(0x0B, 0x57, 0xD0)),
+        InlineCodeBg: Freeze(Color.FromRgb(0xEE, 0xF2, 0xF7)),
+        CodeBlockBg: Freeze(Color.FromRgb(0xF6, 0xF8, 0xFA)),
+        CodeBlockBorder: Freeze(Color.FromRgb(0xDC, 0xE1, 0xE8)),
+        MathBlockBg: Freeze(Color.FromRgb(0xF5, 0xF7, 0xFB)),
+        MathBlockBorder: Freeze(Color.FromRgb(0xDC, 0xE3, 0xEF)),
+        MathText: Freeze(Color.FromRgb(0x11, 0x13, 0x15)),
+        QuoteBorder: Freeze(Color.FromRgb(0xB8, 0xC4, 0xD4)),
+        Divider: Freeze(Color.FromRgb(0xE2, 0xE7, 0xEF)));
 
     [GeneratedRegex(@"^(\s*)(#{1,4})\s+(.+)$")]
     private static partial Regex HeadingRegex();
@@ -75,13 +104,15 @@ public static partial class PillMarkdownRenderer
         return rtlCount * 2 >= ltrCount;
     }
 
-    public static FlowDocument Render(string markdown)
+    public static FlowDocument Render(string markdown, bool isLightTheme = false)
     {
+        var palette = isLightTheme ? LightPalette : DarkPalette;
+
         var doc = new FlowDocument
         {
             PagePadding = new Thickness(0),
             Background = Brushes.Transparent,
-            Foreground = PrimaryTextBrush,
+            Foreground = palette.PrimaryText,
             FontFamily = BodyFont,
             FontSize = 14.5,
             LineHeight = 23,
@@ -110,7 +141,7 @@ public static partial class PillMarkdownRenderer
 
             bool rtl = IsRtlText(joined);
             var p = CreateStyledParagraph(rtl, marginBottom: 8);
-            AppendFormattedLines(p.Inlines, joined);
+            AppendFormattedLines(p.Inlines, joined, palette);
             doc.Blocks.Add(p);
         }
 
@@ -122,8 +153,8 @@ public static partial class PillMarkdownRenderer
             var container = new Section
             {
                 FlowDirection = FlowDirection.LeftToRight,
-                Background = CodeBlockBg,
-                BorderBrush = CodeBlockBorder,
+                Background = palette.CodeBlockBg,
+                BorderBrush = palette.CodeBlockBorder,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(12, 10, 12, 10),
                 Margin = new Thickness(0, 4, 0, 10)
@@ -133,7 +164,7 @@ public static partial class PillMarkdownRenderer
             {
                 var langPara = new Paragraph(new Run(codeLang.Trim())
                 {
-                    Foreground = MutedTextBrush,
+                    Foreground = palette.MutedText,
                     FontFamily = BodyFont,
                     FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold
@@ -150,7 +181,7 @@ public static partial class PillMarkdownRenderer
             {
                 FontFamily = MonoFont,
                 FontSize = 12.8,
-                Foreground = PrimaryTextBrush
+                Foreground = palette.PrimaryText
             })
             {
                 Margin = new Thickness(0),
@@ -175,16 +206,16 @@ public static partial class PillMarkdownRenderer
                 FontFamily = MathFont,
                 FontSize = 16,
                 LineHeight = 26,
-                Foreground = MathTextBrush,
+                Foreground = palette.MathText,
                 Margin = new Thickness(0)
             };
-            AppendMathInlines(mathPara.Inlines, tex, baseFontSize: 16, isDisplay: true);
+            AppendMathInlines(mathPara.Inlines, tex, baseFontSize: 16, isDisplay: true, palette);
 
             var container = new Section
             {
                 FlowDirection = FlowDirection.LeftToRight,
-                Background = MathBlockBg,
-                BorderBrush = MathBlockBorder,
+                Background = palette.MathBlockBg,
+                BorderBrush = palette.MathBlockBorder,
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(14, 10, 14, 10),
                 Margin = new Thickness(0, 4, 0, 10)
@@ -276,7 +307,7 @@ public static partial class PillMarkdownRenderer
                 var hr = new BlockUIContainer(new Border
                 {
                     Height = 1,
-                    Background = DividerBrush,
+                    Background = palette.Divider,
                     Margin = new Thickness(0, 6, 0, 8)
                 })
                 {
@@ -297,14 +328,14 @@ public static partial class PillMarkdownRenderer
                 var hp = CreateStyledParagraph(rtl, marginBottom: 6);
                 hp.Margin = new Thickness(0, level == 1 ? 8 : 6, 0, 6);
                 hp.FontWeight = FontWeights.SemiBold;
-                hp.Foreground = HeadingBrush;
+                hp.Foreground = palette.Heading;
                 hp.FontSize = level switch
                 {
                     1 => 18,
                     2 => 16.5,
                     _ => 15.5
                 };
-                AppendInlines(hp.Inlines, hText);
+                AppendInlines(hp.Inlines, hText, palette);
                 doc.Blocks.Add(hp);
                 continue;
             }
@@ -316,11 +347,11 @@ public static partial class PillMarkdownRenderer
                 string qText = trimmed.Length > 1 ? trimmed[1..].TrimStart() : string.Empty;
                 bool rtl = IsRtlText(qText);
                 var qp = CreateStyledParagraph(rtl, marginBottom: 6);
-                qp.BorderBrush = QuoteBorderBrush;
+                qp.BorderBrush = palette.QuoteBorder;
                 qp.BorderThickness = rtl ? new Thickness(0, 0, 3, 0) : new Thickness(3, 0, 0, 0);
                 qp.Padding = rtl ? new Thickness(0, 2, 10, 2) : new Thickness(10, 2, 0, 2);
-                qp.Foreground = MutedTextBrush;
-                AppendInlines(qp.Inlines, qText);
+                qp.Foreground = palette.MutedText;
+                AppendInlines(qp.Inlines, qText, palette);
                 doc.Blocks.Add(qp);
                 continue;
             }
@@ -335,8 +366,8 @@ public static partial class PillMarkdownRenderer
                 var bp = CreateStyledParagraph(rtl, marginBottom: 4);
                 bp.Margin = rtl ? new Thickness(0, 0, 14, 4) : new Thickness(14, 0, 0, 4);
                 bp.TextIndent = -12;
-                bp.Inlines.Add(new Run("•  ") { Foreground = AccentBrush, FontWeight = FontWeights.Bold });
-                AppendInlines(bp.Inlines, itemText);
+                bp.Inlines.Add(new Run("•  ") { Foreground = palette.Accent, FontWeight = FontWeights.Bold });
+                AppendInlines(bp.Inlines, itemText, palette);
                 doc.Blocks.Add(bp);
                 continue;
             }
@@ -352,8 +383,8 @@ public static partial class PillMarkdownRenderer
                 var np = CreateStyledParagraph(rtl, marginBottom: 4);
                 np.Margin = rtl ? new Thickness(0, 0, 18, 4) : new Thickness(18, 0, 0, 4);
                 np.TextIndent = -16;
-                np.Inlines.Add(new Run($"{num}. ") { Foreground = AccentBrush, FontWeight = FontWeights.SemiBold });
-                AppendInlines(np.Inlines, itemText);
+                np.Inlines.Add(new Run($"{num}. ") { Foreground = palette.Accent, FontWeight = FontWeights.SemiBold });
+                AppendInlines(np.Inlines, itemText, palette);
                 doc.Blocks.Add(np);
                 continue;
             }
@@ -390,17 +421,17 @@ public static partial class PillMarkdownRenderer
         };
     }
 
-    private static void AppendFormattedLines(InlineCollection inlines, string text)
+    private static void AppendFormattedLines(InlineCollection inlines, string text, MarkdownPalette palette)
     {
         string[] lines = text.Split('\n');
         for (int i = 0; i < lines.Length; i++)
         {
             if (i > 0) inlines.Add(new LineBreak());
-            AppendInlines(inlines, lines[i]);
+            AppendInlines(inlines, lines[i], palette);
         }
     }
 
-    private static void AppendInlines(InlineCollection inlines, string line)
+    private static void AppendInlines(InlineCollection inlines, string line, MarkdownPalette palette)
     {
         if (string.IsNullOrEmpty(line)) return;
 
@@ -419,22 +450,22 @@ public static partial class PillMarkdownRenderer
                 {
                     FontFamily = MonoFont,
                     FontSize = 13,
-                    Background = InlineCodeBg,
-                    Foreground = AccentBrush
+                    Background = palette.InlineCodeBg,
+                    Foreground = palette.Accent
                 });
             }
             else if (tok.StartsWith("$$", StringComparison.Ordinal) && tok.EndsWith("$$", StringComparison.Ordinal) && tok.Length > 4)
             {
-                inlines.Add(CreateInlineMathSpan(tok[2..^2].Trim(), baseFontSize: 15));
+                inlines.Add(CreateInlineMathSpan(tok[2..^2].Trim(), baseFontSize: 15, palette));
             }
             else if (tok.StartsWith('$') && tok.EndsWith('$') && tok.Length >= 3)
             {
-                inlines.Add(CreateInlineMathSpan(tok[1..^1].Trim(), baseFontSize: 15));
+                inlines.Add(CreateInlineMathSpan(tok[1..^1].Trim(), baseFontSize: 15, palette));
             }
             else if ((tok.StartsWith("**", StringComparison.Ordinal) && tok.EndsWith("**", StringComparison.Ordinal)) ||
                      (tok.StartsWith("__", StringComparison.Ordinal) && tok.EndsWith("__", StringComparison.Ordinal)))
             {
-                inlines.Add(new Bold(new Run(tok[2..^2]) { Foreground = HeadingBrush }));
+                inlines.Add(new Bold(new Run(tok[2..^2]) { Foreground = palette.Heading }));
             }
             else if (tok.StartsWith('*') && tok.EndsWith('*') && tok.Length >= 2)
             {
@@ -455,7 +486,7 @@ public static partial class PillMarkdownRenderer
                         var link = new Hyperlink(new Run(label))
                         {
                             NavigateUri = uri,
-                            Foreground = AccentBrush,
+                            Foreground = palette.Accent,
                             TextDecorations = null
                         };
                         link.RequestNavigate += (_, e) =>
@@ -540,23 +571,23 @@ public static partial class PillMarkdownRenderer
         "max", "min", "sup", "inf", "det", "gcd", "lcm", "mod", "arg", "deg", "dim", "ker", "Pr"
     };
 
-    private static Span CreateInlineMathSpan(string tex, double baseFontSize)
+    private static Span CreateInlineMathSpan(string tex, double baseFontSize, MarkdownPalette palette)
     {
         var span = new Span
         {
             FlowDirection = FlowDirection.LeftToRight,
             FontFamily = MathFont,
             FontSize = baseFontSize,
-            Foreground = MathTextBrush
+            Foreground = palette.MathText
         };
         // Unicode LRI (Left-to-Right Isolate) prevents Arabic RTL paragraphs from flipping equations.
         span.Inlines.Add(new Run("\u2066"));
-        AppendMathInlines(span.Inlines, tex, baseFontSize, isDisplay: false);
+        AppendMathInlines(span.Inlines, tex, baseFontSize, isDisplay: false, palette);
         span.Inlines.Add(new Run("\u2069"));
         return span;
     }
 
-    private static void AppendMathInlines(InlineCollection target, string tex, double baseFontSize, bool isDisplay)
+    private static void AppendMathInlines(InlineCollection target, string tex, double baseFontSize, bool isDisplay, MarkdownPalette palette)
     {
         if (string.IsNullOrWhiteSpace(tex)) return;
 
@@ -579,7 +610,7 @@ public static partial class PillMarkdownRenderer
             if (c == '{')
             {
                 string group = ReadBracedGroup(tex, ref i);
-                AppendMathInlines(target, group, baseFontSize, isDisplay);
+                AppendMathInlines(target, group, baseFontSize, isDisplay, palette);
                 continue;
             }
 
@@ -609,9 +640,9 @@ public static partial class PillMarkdownRenderer
                             BaselineAlignment = isSup ? BaselineAlignment.Superscript : BaselineAlignment.Subscript,
                             FontFamily = MathFont,
                             FontSize = Math.Max(9.5, baseFontSize * 0.72),
-                            Foreground = MathTextBrush
+                            Foreground = palette.MathText
                         };
-                        AppendMathInlines(scriptSpan.Inlines, arg, Math.Max(9.5, baseFontSize * 0.72), isDisplay: false);
+                        AppendMathInlines(scriptSpan.Inlines, arg, Math.Max(9.5, baseFontSize * 0.72), isDisplay: false, palette);
                         target.Add(scriptSpan);
                     }
                 }
@@ -699,12 +730,12 @@ public static partial class PillMarkdownRenderer
                     else if (cmd is "textbf" or "mathbf" or "boldsymbol")
                     {
                         var boldSpan = new Span { FontWeight = FontWeights.Bold, FontFamily = MathFont, FontSize = baseFontSize };
-                        AppendMathInlines(boldSpan.Inlines, arg, baseFontSize, isDisplay: false);
+                        AppendMathInlines(boldSpan.Inlines, arg, baseFontSize, isDisplay: false, palette);
                         target.Add(boldSpan);
                     }
                     else
                     {
-                        AppendMathInlines(target, arg, baseFontSize, isDisplay: false);
+                        AppendMathInlines(target, arg, baseFontSize, isDisplay: false, palette);
                     }
                     continue;
                 }
@@ -716,7 +747,7 @@ public static partial class PillMarkdownRenderer
                     string num = ReadMathArgument(tex, ref i);
                     SkipWhitespace(tex, ref i);
                     string den = ReadMathArgument(tex, ref i);
-                    target.Add(CreateFractionInline(num, den, isDisplay ? baseFontSize * 0.9 : baseFontSize * 0.82));
+                    target.Add(CreateFractionInline(num, den, isDisplay ? baseFontSize * 0.9 : baseFontSize * 0.82, palette));
                     continue;
                 }
 
@@ -745,7 +776,7 @@ public static partial class PillMarkdownRenderer
                         });
                     }
                     target.Add(new Run("√(") { FontFamily = MathFont, FontSize = baseFontSize });
-                    AppendMathInlines(target, radicand, baseFontSize, isDisplay: false);
+                    AppendMathInlines(target, radicand, baseFontSize, isDisplay: false, palette);
                     target.Add(new Run(")") { FontFamily = MathFont, FontSize = baseFontSize });
                     continue;
                 }
@@ -803,7 +834,7 @@ public static partial class PillMarkdownRenderer
         }
     }
 
-    private static InlineUIContainer CreateFractionInline(string numTex, string denTex, double fontSize)
+    private static InlineUIContainer CreateFractionInline(string numTex, string denTex, double fontSize, MarkdownPalette palette)
     {
         var numBlock = new TextBlock
         {
@@ -811,10 +842,10 @@ public static partial class PillMarkdownRenderer
             HorizontalAlignment = HorizontalAlignment.Center,
             FontFamily = MathFont,
             FontSize = fontSize,
-            Foreground = MathTextBrush,
+            Foreground = palette.MathText,
             Padding = new Thickness(3, 0, 3, 1)
         };
-        AppendMathInlines(numBlock.Inlines, numTex, fontSize, isDisplay: false);
+        AppendMathInlines(numBlock.Inlines, numTex, fontSize, isDisplay: false, palette);
 
         var denBlock = new TextBlock
         {
@@ -822,15 +853,15 @@ public static partial class PillMarkdownRenderer
             HorizontalAlignment = HorizontalAlignment.Center,
             FontFamily = MathFont,
             FontSize = fontSize,
-            Foreground = MathTextBrush,
+            Foreground = palette.MathText,
             Padding = new Thickness(3, 1, 3, 0)
         };
-        AppendMathInlines(denBlock.Inlines, denTex, fontSize, isDisplay: false);
+        AppendMathInlines(denBlock.Inlines, denTex, fontSize, isDisplay: false, palette);
 
         var bar = new Border
         {
             Height = 1,
-            Background = MutedTextBrush,
+            Background = palette.MutedText,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Margin = new Thickness(1, 0, 1, 0)
         };

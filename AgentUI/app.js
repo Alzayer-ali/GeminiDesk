@@ -3,6 +3,20 @@
 
   const hasWebViewHost = !!(window.chrome && window.chrome.webview);
 
+  function applyTheme(theme) {
+    const isLight = String(theme || '').toLowerCase() === 'light';
+    document.documentElement.setAttribute('data-theme', isLight ? 'light' : 'dark');
+    document.body.classList.toggle('light-theme', isLight);
+    document.body.classList.toggle('dark-theme', !isLight);
+  }
+
+  try {
+    const initialTheme = new URLSearchParams(location.search).get('theme');
+    if (initialTheme === 'light' || initialTheme === 'dark') {
+      applyTheme(initialTheme);
+    }
+  } catch {}
+
   function postToHost(payload) {
     if (hasWebViewHost) {
       window.chrome.webview.postMessage(payload);
@@ -68,6 +82,7 @@
   const sidebarSearchWrap = document.getElementById('sidebarSearchWrap');
   const sidebarSearchInput = document.getElementById('sidebarSearchInput');
   const sidebarSearchClearBtn = document.getElementById('sidebarSearchClearBtn');
+  const sidebar = document.getElementById('sidebar');
   const sidebarToggleBtn = document.getElementById('sidebarToggleBtn');
   const sidebarExpandBtn = document.getElementById('sidebarExpandBtn');
   const newChatBtn = document.getElementById('newChatBtn');
@@ -1067,9 +1082,116 @@
     sidebarBackdrop.classList.toggle('hidden', !(narrow && !collapsed));
   }
 
+  let sidebarAnimTimer = null;
+  let sidebarClipAnim = null;
+  let sidebarCapAnim = null;
+  let sidebarContentAnims = [];
+
+  if (window.innerWidth > 720 && !appShell.classList.contains('sidebar-collapsed')) {
+    appShell.classList.add('gd-content-open');
+  }
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth <= 720) {
+      cancelAgentSidebarAnims();
+      sidebar.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+      appShell.classList.remove('gd-content-open');
+    } else {
+      appShell.classList.toggle('gd-content-open', !appShell.classList.contains('sidebar-collapsed'));
+    }
+  }, { passive: true });
+
+  function cancelAgentSidebarAnims() {
+    if (sidebarAnimTimer) { clearTimeout(sidebarAnimTimer); sidebarAnimTimer = null; }
+    if (sidebarClipAnim) { try { sidebarClipAnim.cancel(); } catch {} sidebarClipAnim = null; }
+    if (sidebarCapAnim) { try { sidebarCapAnim.cancel(); } catch {} sidebarCapAnim = null; }
+    for (const a of sidebarContentAnims) { try { a.cancel(); } catch {} }
+    sidebarContentAnims = [];
+  }
+
   function setSidebarCollapsed(collapsed) {
+    const wasCollapsed = appShell.classList.contains('sidebar-collapsed');
     appShell.classList.toggle('sidebar-collapsed', collapsed);
     syncSidebarBackdrop();
+
+    if (window.innerWidth <= 720) {
+      cancelAgentSidebarAnims();
+      sidebar.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+      appShell.classList.remove('gd-content-open');
+      return;
+    }
+
+    if (wasCollapsed === collapsed) {
+      appShell.classList.toggle('gd-content-open', !collapsed);
+      return;
+    }
+
+    cancelAgentSidebarAnims();
+    const diff = 232; // 288 - 56
+    const dx = 116;   // diff / 2
+    const dur = 240;
+    const ease = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const composerDock = document.querySelector('.composer-dock');
+    const targets = [messagesScroll, composerDock].filter(Boolean);
+
+    sidebar.classList.add('gd-hold-open-width', 'gd-gpu-animating');
+
+    if (!collapsed) {
+      appShell.classList.remove('gd-content-open');
+      sidebarClipAnim = sidebar.animate(
+        [{ clipPath: `inset(0px ${diff}px 0px 0px round 22px)` }, { clipPath: 'inset(0px 0px 0px 0px round 22px)' }],
+        { duration: dur, easing: ease, fill: 'forwards' }
+      );
+      try {
+        sidebarCapAnim = sidebar.animate(
+          [{ transform: `translate3d(${-diff}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }],
+          { duration: dur, easing: ease, fill: 'forwards', pseudoElement: '::after' }
+        );
+      } catch {}
+      for (const el of targets) {
+        sidebarContentAnims.push(el.animate(
+          [{ transform: 'translate3d(0px, 0, 0)' }, { transform: `translate3d(${dx}px, 0, 0)` }],
+          { duration: dur, easing: ease, fill: 'forwards' }
+        ));
+      }
+      sidebarAnimTimer = setTimeout(() => {
+        sidebarAnimTimer = null;
+        sidebar.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+        if (sidebarClipAnim) { try { sidebarClipAnim.cancel(); } catch {} sidebarClipAnim = null; }
+        if (sidebarCapAnim) { try { sidebarCapAnim.cancel(); } catch {} sidebarCapAnim = null; }
+        if (!appShell.classList.contains('sidebar-collapsed') && window.innerWidth > 720) {
+          appShell.classList.add('gd-content-open');
+        }
+        for (const a of sidebarContentAnims) { try { a.cancel(); } catch {} }
+        sidebarContentAnims = [];
+      }, dur + 16);
+    } else {
+      appShell.classList.remove('gd-content-open');
+      sidebarClipAnim = sidebar.animate(
+        [{ clipPath: 'inset(0px 0px 0px 0px round 22px)' }, { clipPath: `inset(0px ${diff}px 0px 0px round 22px)` }],
+        { duration: dur, easing: ease, fill: 'forwards' }
+      );
+      try {
+        sidebarCapAnim = sidebar.animate(
+          [{ transform: 'translate3d(0px, 0, 0)' }, { transform: `translate3d(${-diff}px, 0, 0)` }],
+          { duration: dur, easing: ease, fill: 'forwards', pseudoElement: '::after' }
+        );
+      } catch {}
+      for (const el of targets) {
+        sidebarContentAnims.push(el.animate(
+          [{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: 'translate3d(0px, 0, 0)' }],
+          { duration: dur, easing: ease }
+        ));
+      }
+      sidebarAnimTimer = setTimeout(() => {
+        sidebarAnimTimer = null;
+        sidebar.classList.remove('gd-hold-open-width', 'gd-gpu-animating');
+        if (sidebarClipAnim) { try { sidebarClipAnim.cancel(); } catch {} sidebarClipAnim = null; }
+        if (sidebarCapAnim) { try { sidebarCapAnim.cancel(); } catch {} sidebarCapAnim = null; }
+        for (const a of sidebarContentAnims) { try { a.cancel(); } catch {} }
+        sidebarContentAnims = [];
+      }, dur + 16);
+    }
   }
 
   function collapseSidebarIfNarrow() {
@@ -2657,6 +2779,10 @@
       case 'set_direction':
         applyDirectionOverride(msg.mode || 'off');
         break;
+
+      case 'set_theme':
+        applyTheme(msg.theme || 'dark');
+        break;
     }
   }
 
@@ -2683,7 +2809,13 @@
     window.chrome.webview.addEventListener('message', (ev) => handleHostMessage(ev.data));
   }
 
-  brandHomeBtn.addEventListener('click', () => triggerSwitchToGemini('chat'));
+  brandHomeBtn.addEventListener('click', () => {
+    if (appShell.classList.contains('sidebar-collapsed')) {
+      setSidebarCollapsed(false);
+      return;
+    }
+    triggerSwitchToGemini('chat');
+  });
   if (modeSwitchGeminiBtn) modeSwitchGeminiBtn.addEventListener('click', () => triggerSwitchToGemini('chat'));
   if (modeSwitchAgentBtn) modeSwitchAgentBtn.addEventListener('click', () => setModeSwitchUi('agent', true));
 
@@ -2716,6 +2848,14 @@
   sidebarToggleBtn.addEventListener('click', () => setSidebarCollapsed(true));
   sidebarExpandBtn.addEventListener('click', () => setSidebarCollapsed(false));
   sidebarBackdrop.addEventListener('click', () => setSidebarCollapsed(true));
+  if (sidebar) {
+    sidebar.addEventListener('click', (e) => {
+      if (!appShell.classList.contains('sidebar-collapsed')) return;
+      if (!e.target.closest('button, a, input')) {
+        setSidebarCollapsed(false);
+      }
+    });
+  }
   newChatBtn.addEventListener('click', startNewChat);
   refreshSessionsBtn.addEventListener('click', () => postToHost({ type: 'list_sessions' }));
   exportChatBtn.addEventListener('click', exportCurrentConversation);

@@ -1,114 +1,256 @@
+/* GeminiDesk-Theme-Version: 10 */
 /* ==========================================================================
    GeminiDesk custom.css
-   Imported verbatim from Chrome Stylus styles active on gemini.google.com:
-     1) Gemini Dark
-     2) Arabic Font 2
-     3) selection color
-   Plus GeminiDesk Glassmorphism & Seamless UI Polish below.
+   Full Dual-Theme (Pure OLED Dark + Crisp Light Mode) with:
+     1) Adaptive Surface Theme (OLED #000 Dark / Clean #FFFFFF Light)
+     2) Arabic Font 2 (Segoe UI + Consolas)
+     3) Selection Color (#35cdcd)
+     4) Fixed-Viewport Zero-Recalc Home Glow + Pure GPU 90/120fps Floating Sidebar
    Edit this file and save — GeminiDesk live-reloads it automatically!
    ========================================================================== */
 
-/* --- 1) Gemini Dark --- */
-/* خلفية Gemini أسود تماماً */
+/* --- 1) Adaptive Surface Theme Tokens (Dark Default + Light Override) --- */
+:root,
 .theme-host.dark-theme,
 body.dark-theme {
-  --lumi-sys-color--surface: #000 !important;
-  --gem-sys-color--surface: #000 !important;
-  --mat-tooltip-supporting-text-color: #F1F3F4 !important;
-  --mdc-plain-tooltip-supporting-text-color: #F1F3F4 !important;
-  --mdc-plain-tooltip-container-color: rgba(18, 18, 18, 0.78) !important;
+    --gd-surface: #000000;
+    --gd-sidebar-bg: rgba(18, 19, 24, 0.54);
+    --gd-sidebar-blur: blur(22px) saturate(150%);
+    --gd-sidebar-border: rgba(255, 255, 255, 0.11);
+    --gd-sidebar-shadow: 0 12px 36px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --gd-sidebar-fade-top: none;
+    --gd-sidebar-fade-bottom: none;
+    --gd-sidebar-hover: rgba(255, 255, 255, 0.075);
+    --gd-sidebar-selected: rgba(255, 255, 255, 0.11);
+    --gd-sidebar-selected-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --gd-composer-bg: rgba(12, 13, 18, 0.64);
+    --gd-composer-bg-focus: rgba(12, 13, 18, 0.70);
+    --gd-composer-blur: var(--gd-sidebar-blur);
+    --gd-composer-border: var(--gd-sidebar-border);
+    --gd-composer-border-focus: rgba(255, 255, 255, 0.18);
+    --gd-composer-shadow: var(--gd-sidebar-shadow);
+    --gd-composer-shadow-focus: 0 14px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --gd-chat-bottom-fade: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.72) 42%, rgba(0, 0, 0, 0.96) 78%, #000000 100%);
+    --gd-pill-bg: rgba(255, 255, 255, 0.055);
+    --gd-pill-border: rgba(255, 255, 255, 0.13);
+    --gd-pill-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --gd-pill-text: rgba(255, 255, 255, 0.72);
+    --gd-pill-hover-bg: rgba(255, 255, 255, 0.08);
+    --gd-pill-hover-text: #FFFFFF;
+    --gd-pill-active-bg: rgba(255, 255, 255, 0.16);
+    --gd-pill-active-border: rgba(255, 255, 255, 0.14);
+    --gd-pill-active-text: #FFFFFF;
+    --gd-pill-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22);
+    --gd-bubble-bg: rgba(255, 255, 255, 0.08);
+    --gd-bubble-border: rgba(255, 255, 255, 0.11);
+    --gd-bubble-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --gd-bubble-text: #FFFFFF;
+    --gd-tooltip-bg: rgba(18, 18, 18, 0.82);
+    --gd-tooltip-text: #F1F3F4;
+    --gd-tooltip-border: rgba(255, 255, 255, 0.14);
+    --gd-tooltip-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    --gd-menu-bg: rgba(20, 20, 24, 0.56);
+    --gd-menu-blur: blur(22px) saturate(150%);
+    --gd-menu-border: rgba(255, 255, 255, 0.14);
+    --gd-menu-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --gd-menu-hover: rgba(255, 255, 255, 0.09);
+    --gd-dialog-input-bg: rgba(255, 255, 255, 0.05);
+    --gd-overlay-highest: rgba(255, 255, 255, 0.08);
+    --gd-card-bg: rgba(255, 255, 255, 0.045);
+    --gd-card-border: rgba(255, 255, 255, 0.08);
+    --gd-card-shadow: none;
+    --gd-card-hover-bg: rgba(255, 255, 255, 0.09);
+    --gd-card-hover-border: rgba(255, 255, 255, 0.15);
+    --gd-scroll-thumb: rgba(255, 255, 255, 0.14);
+    --gd-scroll-thumb-hover: rgba(255, 255, 255, 0.24);
+    --gd-switch-pill-bg: rgba(255, 255, 255, 0.055);
+    --gd-switch-pill-border: rgba(255, 255, 255, 0.13);
+    --gd-switch-pill-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --gd-switch-thumb-bg: rgba(255, 255, 255, 0.16);
+    --gd-switch-thumb-border: rgba(255, 255, 255, 0.14);
+    --gd-switch-thumb-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22);
+    --gd-switch-text: rgba(255, 255, 255, 0.68);
+    --gd-switch-hover-text: rgba(255, 255, 255, 0.94);
+    --gd-switch-active-text: #FFFFFF;
+}
+
+:root[data-geminidesk-theme="light"],
+.theme-host.light-theme,
+body.light-theme {
+    --gd-surface: #FFFFFF;
+    --gd-sidebar-bg: rgba(240, 245, 253, 0.44);
+    --gd-sidebar-blur: blur(24px) saturate(185%);
+    --gd-sidebar-border: rgba(15, 23, 42, 0.12);
+    --gd-sidebar-shadow: 0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    --gd-sidebar-fade-top: none;
+    --gd-sidebar-fade-bottom: none;
+    --gd-sidebar-hover: rgba(15, 23, 42, 0.055);
+    --gd-sidebar-selected: rgba(26, 115, 232, 0.11);
+    --gd-sidebar-selected-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    --gd-composer-bg: var(--gd-sidebar-bg);
+    --gd-composer-bg-focus: rgba(240, 245, 253, 0.56);
+    --gd-composer-blur: var(--gd-sidebar-blur);
+    --gd-composer-border: var(--gd-sidebar-border);
+    --gd-composer-border-focus: rgba(26, 115, 232, 0.34);
+    --gd-composer-shadow: var(--gd-sidebar-shadow);
+    --gd-composer-shadow-focus: 0 14px 38px rgba(26, 115, 232, 0.10), 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+    --gd-chat-bottom-fade: linear-gradient(to bottom, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.78) 42%, rgba(255, 255, 255, 0.96) 78%, #FFFFFF 100%);
+    --gd-pill-bg: rgba(255, 255, 255, 0.44);
+    --gd-pill-border: rgba(15, 23, 42, 0.11);
+    --gd-pill-shadow: 0 6px 20px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.84);
+    --gd-pill-text: #5F6368;
+    --gd-pill-hover-bg: rgba(15, 23, 42, 0.055);
+    --gd-pill-hover-text: #1F1F1F;
+    --gd-pill-active-bg: rgba(255, 255, 255, 0.84);
+    --gd-pill-active-border: rgba(15, 23, 42, 0.10);
+    --gd-pill-active-text: #1F1F1F;
+    --gd-pill-active-shadow: 0 2px 8px rgba(15, 23, 42, 0.10), inset 0 1px 0 #FFFFFF;
+    --gd-bubble-bg: rgba(233, 238, 246, 0.82);
+    --gd-bubble-border: rgba(15, 23, 42, 0.08);
+    --gd-bubble-shadow: 0 2px 10px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    --gd-bubble-text: #1F1F1F;
+    --gd-tooltip-bg: rgba(255, 255, 255, 0.56);
+    --gd-tooltip-text: #1F1F1F;
+    --gd-tooltip-border: rgba(15, 23, 42, 0.12);
+    --gd-tooltip-shadow: 0 8px 24px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+    --gd-menu-bg: rgba(255, 255, 255, 0.36);
+    --gd-menu-blur: blur(26px) saturate(195%);
+    --gd-menu-border: rgba(15, 23, 42, 0.13);
+    --gd-menu-shadow: 0 16px 44px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    --gd-menu-hover: rgba(15, 23, 42, 0.07);
+    --gd-dialog-input-bg: rgba(15, 23, 42, 0.045);
+    --gd-overlay-highest: rgba(15, 23, 42, 0.06);
+    --gd-card-bg: rgba(255, 255, 255, 0.74);
+    --gd-card-border: rgba(15, 23, 42, 0.09);
+    --gd-card-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    --gd-card-hover-bg: rgba(240, 244, 249, 0.94);
+    --gd-card-hover-border: rgba(15, 23, 42, 0.15);
+    --gd-scroll-thumb: rgba(15, 23, 42, 0.18);
+    --gd-scroll-thumb-hover: rgba(15, 23, 42, 0.32);
+    --gd-switch-pill-bg: rgba(15, 23, 42, 0.055);
+    --gd-switch-pill-border: rgba(15, 23, 42, 0.08);
+    --gd-switch-pill-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+    --gd-switch-thumb-bg: rgba(255, 255, 255, 0.96);
+    --gd-switch-thumb-border: rgba(15, 23, 42, 0.08);
+    --gd-switch-thumb-shadow: 0 2px 8px rgba(15, 23, 42, 0.10), 0 1px 2px rgba(15, 23, 42, 0.05);
+    --gd-switch-text: #5F6368;
+    --gd-switch-hover-text: #1F1F1F;
+    --gd-switch-active-text: #1F1F1F;
+}
+
+.theme-host,
+body {
+    --lumi-sys-color--surface: var(--gd-surface) !important;
+    --gem-sys-color--surface: var(--gd-surface) !important;
+    --mat-tooltip-supporting-text-color: var(--gd-tooltip-text) !important;
+    --mdc-plain-tooltip-supporting-text-color: var(--gd-tooltip-text) !important;
+    --mdc-plain-tooltip-container-color: var(--gd-tooltip-bg) !important;
 }
 
 body.lm-component-theme {
-  background-color: #000 !important;
+    background-color: var(--gd-surface) !important;
 }
 
 /* --- 2) Arabic Font 2 --- */
-/* ==================== Google Sans ==================== */
 @font-face {
     font-family: 'Google Sans';
     src: local('Segoe UI');
     font-weight: 100 900;
 }
 
-/* ==================== Google Sans Flex (تغطي عناوين جيميناي بكافة أوزانها) ==================== */
 @font-face {
     font-family: 'Google Sans Flex';
     src: local('Segoe UI');
     font-weight: 100 900;
 }
 
-/* ==================== Arial ==================== */
 @font-face {
     font-family: 'Arial';
     src: local('Segoe UI');
     font-weight: 100 900;
 }
 
-/* ==================== Times New Roman ==================== */
 @font-face {
     font-family: 'Times New Roman';
     src: local('Segoe UI');
     font-weight: 100 900;
 }
 
-/* ==================== Tahoma ==================== */
 @font-face {
     font-family: 'Tahoma';
     src: local('Segoe UI');
     font-weight: 100 900;
 }
 
-/* ==================== Courier New (الأكواد البرمجية) ==================== */
 @font-face {
     font-family: 'Courier New';
     src: local('Consolas');
     font-weight: 100 900;
 }
 
-/* --- 3) selection color --- */
-/* تغيير لون التحديد في كل المواقع بشكل عام */
+/* --- 3) Selection Color --- */
 :root ::selection {
-    background-color: #35cdcd !important; /* استبدل هذا بلون الخلفية الذي تفضله (هنا أصفر كمثال) */
-    color: #000000 !important;            /* لون النص أثناء التحديد (هنا أسود) */
-}
-
-/* 
-   استثناء المواقع التي قامت بتعريف لون تحديد خاص بها مسبقاً 
-   لحماية الهوية البصرية للمواقع والشركات
-*/
-@media (prefers-color-scheme: dark) {
-    /* يمكنك هنا تخصيص لون مختلف للتحديد في الوضع الداكن العام إذا أردت */
+    background-color: #35cdcd !important;
+    color: #000000 !important;
 }
 
 /* ==========================================================================
-   4) GeminiDesk UI Polish & Frosted Translucent Glassmorphism
+   4) GeminiDesk UI Polish, Fixed Viewport Glow & Pure GPU Floating Sidebar
    ========================================================================== */
 
-/* --- 4a) Hide "Get app" promo button --- */
+/* --- 4a) Hide "Get app" promo button & chat input disclaimer --- */
 [data-geminidesk-hidden="get-app"],
-button[aria-label*="Get app" i],
-a[aria-label*="Get app" i],
-button[aria-label*="Get the app" i],
-a[aria-label*="Get the app" i],
-button[aria-label*="Download app" i],
-a[aria-label*="Download app" i],
-button[data-test-id*="get-app" i],
-a[data-test-id*="get-app" i],
 get-app-button,
-upsell-button {
+upsell-button,
+hallucination-disclaimer,
+.hallucination-disclaimer {
     display: none !important;
     visibility: hidden !important;
     pointer-events: none !important;
 }
 
-/* --- 4b) Frosted Glass Main Prompt Input Box (macOS Gemini rounded pill) --- */
-/* Reset any outer wrappers so NO sharp rectangle border/background ever appears */
+/* Keep comfortable bottom spacing under the chat composer once disclaimer is removed */
+input-container,
+input-container.input-gradient-overlay {
+    padding-bottom: 16px !important;
+}
+
+/* --- 4b) Fixed-Viewport Start-Screen Glow (0% Recalc / 0% Repaint on Sidebar Toggle) --- */
+chat-window.show-lm-background .lm-glow {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 0 !important;
+    overflow: clip !important;
+    pointer-events: none !important;
+    contain: strict !important;
+    transform: translateZ(0) !important;
+}
+
+chat-window.show-lm-background .lm-glow::before,
+chat-window.show-lm-background .lm-glow::after {
+    will-change: transform !important;
+}
+
+chat-window > :not(.lm-glow) {
+    position: relative;
+    z-index: 1;
+}
+
+/* Eliminate heavy 854x302 zero-state backdrop-filter readback behind greeting/composer */
+.blur-bg {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* --- 4c) Frosted Glass Main Prompt Input Box (Single GPU Blur Pass, No Duplicate Blur) --- */
 input-area-container,
 fieldset.input-area-container,
 .input-area-container,
-input-area-container .input-area-container,
-.input-area-container .input-area-container {
+input-area-v2,
+input-area-container input-area-v2,
+.input-area-container input-area-v2 {
     background: transparent !important;
     background-color: transparent !important;
     border: none !important;
@@ -118,11 +260,15 @@ input-area-container .input-area-container,
     border-radius: 34px !important;
 }
 
-/* Apply TRUE translucent frosted glass (#0F1014 tint) to the rounded composer pill */
+input-area-v2::before,
+input-area-v2::after {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+
 input-area-container .input-area,
-.input-area-container .input-area,
-input-area-container > .text-input-field,
-.text-input-field:not(.text-input-field *) {
+.input-area-container .input-area {
     --gem-sys-color--surface-container: transparent !important;
     --gem-sys-color--surface-container-low: transparent !important;
     --gem-sys-color--surface-container-high: transparent !important;
@@ -130,118 +276,79 @@ input-area-container > .text-input-field,
     --lumi-sys-color--surface-container-low: transparent !important;
     --lumi-sys-color--surface-container-high: transparent !important;
     --mat-sys-surface-container: transparent !important;
-    background: rgba(15, 16, 20, 0.34) !important;
-    background-color: rgba(15, 16, 20, 0.34) !important;
-    backdrop-filter: blur(24px) saturate(160%) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.06) !important;
+    background: var(--gd-composer-bg) !important;
+    background-color: var(--gd-composer-bg) !important;
+    backdrop-filter: var(--gd-composer-blur) !important;
+    -webkit-backdrop-filter: var(--gd-composer-blur) !important;
+    border: 1px solid var(--gd-composer-border) !important;
     border-radius: 34px !important;
     overflow: hidden !important;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+    box-shadow: var(--gd-composer-shadow) !important;
     transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease !important;
 }
 
 input-area-container .input-area:focus-within,
-.input-area-container .input-area:focus-within,
-.text-input-field:not(.text-input-field *):focus-within {
-    border-color: rgba(255, 255, 255, 0.10) !important;
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+.input-area-container .input-area:focus-within {
+    background: var(--gd-composer-bg-focus) !important;
+    background-color: var(--gd-composer-bg-focus) !important;
+    border-color: var(--gd-composer-border-focus) !important;
+    box-shadow: var(--gd-composer-shadow-focus) !important;
 }
 
-/* Keep ONLY the prompt editor's own wrapper layers transparent (NEVER use wildcard '*' which would strip popups/menus/badges!) */
-input-area-container .input-area > .text-input-field,
-input-area-container .input-area .text-input-field-main-area,
-input-area-container .input-area .text-input-field-textarea-wrapper,
-input-area-container .input-area .input-area-wrapper,
-input-area-container .input-area .input-box-container,
-input-area-container .input-area .leading-actions-wrapper,
-input-area-container .input-area .trailing-actions-wrapper,
-input-area-container .input-area .input-buttons-wrapper-bottom,
-input-area-container .input-area .input-buttons-wrapper-top,
-input-area-container .input-area rich-textarea,
-input-area-container .input-area rich-textarea > div,
-input-area-container .input-area .ql-container,
-input-area-container .input-area .ql-editor,
-.text-input-field > .text-input-field-main-area,
-.text-input-field > .text-input-field-textarea-wrapper,
-.text-input-field rich-textarea,
-.text-input-field rich-textarea > div,
-.text-input-field .ql-container,
-.text-input-field .ql-editor {
+/* Keep ALL inner prompt editor wrappers transparent (prevents double backdrop-filter pass!) */
+.input-area .text-input-field,
+.input-area .text-input-field-main-area,
+.input-area .text-input-field-textarea-wrapper,
+.input-area .input-area-wrapper,
+.input-area .input-box-container,
+.input-area .leading-actions-wrapper,
+.input-area .trailing-actions-wrapper,
+.input-area .input-buttons-wrapper-bottom,
+.input-area .input-buttons-wrapper-top,
+.input-area rich-textarea,
+.input-area rich-textarea > div,
+.input-area .ql-container,
+.input-area .ql-editor {
     background: transparent !important;
     background-color: transparent !important;
-    border-color: transparent !important;
+    border: none !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
 
-/* Smoothly fade scrolled chat text behind and below the prompt box (zero text collision) */
-infinite-scroller.chat-history,
-chat-window infinite-scroller,
-.chat-history-scroll-container {
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 135px), rgba(0, 0, 0, 0.35) calc(100% - 75px), transparent calc(100% - 22px)) !important;
-    mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 135px), rgba(0, 0, 0, 0.35) calc(100% - 75px), transparent calc(100% - 22px)) !important;
-}
-
-/* Main chat bottom gradient ONLY (strictly scoped to chat-window / input-area-container) */
+/* Main chat bottom gradient */
 chat-window .input-gradient,
 chat-window .bottom-gradient,
 main .input-gradient,
 input-area-container::before,
 .input-area-container::before {
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.72) 42%, rgba(0, 0, 0, 0.96) 78%, #000000 100%) !important;
+    background: var(--gd-chat-bottom-fade) !important;
     pointer-events: none !important;
 }
 
-/* Sidebar top & bottom fade matching #0F1014 seamlessly (no pure black band anywhere) */
+/* Sidebar top & bottom scroll fades — keep transparent over frosted glass sidebar */
 bard-sidenav .bottom-gradient,
-side-navigation-content .bottom-gradient,
-bard-sidenav .input-gradient,
-side-navigation-content .input-gradient,
-bard-sidenav [class*="bottom-gradient" i],
-side-navigation-content [class*="bottom-gradient" i],
 bard-sidenav .scroll-mask-bottom,
-side-navigation-content .scroll-mask-bottom,
 bard-sidenav .sidenav-with-history-container::after,
-side-navigation-content .sidenav-with-history-container::after,
 bard-sidenav .side-nav-scrollable-container::after,
-side-navigation-content .side-nav-scrollable-container::after {
-    background: linear-gradient(to bottom, rgba(15, 16, 20, 0) 0%, #0F1014 100%) !important;
-    pointer-events: none !important;
-}
-
 bard-sidenav .top-gradient,
-side-navigation-content .top-gradient,
-bard-sidenav [class*="top-gradient" i],
-side-navigation-content [class*="top-gradient" i],
 bard-sidenav .scroll-mask-top,
-side-navigation-content .scroll-mask-top,
 bard-sidenav .sidenav-with-history-container::before,
-side-navigation-content .sidenav-with-history-container::before,
 bard-sidenav .side-nav-scrollable-container::before,
-side-navigation-content .side-nav-scrollable-container::before {
-    background: linear-gradient(to top, rgba(15, 16, 20, 0) 0%, #0F1014 100%) !important;
+bard-sidenav .top-gradient-container,
+bard-sidenav .bottom-gradient-container {
+    background: transparent !important;
+    background-color: transparent !important;
     pointer-events: none !important;
 }
 
-/* Smooth fade mask on the sidebar scroll list instead of a black overlay bar */
 bard-sidenav infinite-scroller,
-side-navigation-content infinite-scroller,
 bard-sidenav .overflow-container {
     background: transparent !important;
 }
 
-/* Catch Gemini's generic fade/gradient wrapper inside sidebar without inverting top-gradient direction */
-bard-sidenav [class*="gradient" i],
-side-navigation-content [class*="gradient" i] {
-    --gem-sys-color--surface: #0F1014 !important;
-    --lumi-sys-color--surface: #0F1014 !important;
-    --gem-sys-color--surface-container-low: #0F1014 !important;
-    --gem-sys-color--surface-container: #0F1014 !important;
-}
-
-/* --- 4c) Frosted Glass "Chat | Task" Segmented Pill Switcher --- */
+/* --- 4d) Frosted Glass "Chat | Task" Segmented Pill Switcher --- */
 [data-geminidesk-pill="container"] {
     display: inline-flex !important;
     align-items: center !important;
@@ -249,14 +356,13 @@ side-navigation-content [class*="gradient" i] {
     padding: 4px !important;
     border-radius: 999px !important;
     box-sizing: border-box !important;
-    background: rgba(255, 255, 255, 0.055) !important;
-    backdrop-filter: blur(22px) saturate(145%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.13) !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+    background: var(--gd-pill-bg) !important;
+    backdrop-filter: blur(10px) !important;
+    -webkit-backdrop-filter: blur(10px) !important;
+    border: 1px solid var(--gd-pill-border) !important;
+    box-shadow: var(--gd-pill-shadow) !important;
 }
 
-/* Strip Gemini's native opaque active pill / indicator wrapper so no double-pill halo appears */
 [data-geminidesk-pill="container"] > *:not([data-geminidesk-pill="segment"]),
 [data-geminidesk-pill="container"] .mat-mdc-button-persistent-ripple,
 [data-geminidesk-pill="container"] .mdc-button__ripple,
@@ -278,13 +384,13 @@ side-navigation-content [class*="gradient" i] {
     box-sizing: border-box !important;
     background: transparent !important;
     background-color: transparent !important;
-    color: rgba(255, 255, 255, 0.72) !important;
+    color: var(--gd-pill-text) !important;
     transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease !important;
 }
 
 [data-geminidesk-pill="segment"]:hover {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #FFFFFF !important;
+    background: var(--gd-pill-hover-bg) !important;
+    color: var(--gd-pill-hover-text) !important;
 }
 
 [data-geminidesk-pill="segment"][aria-selected="true"],
@@ -294,33 +400,167 @@ side-navigation-content [class*="gradient" i] {
 [data-geminidesk-pill="segment"].active,
 [data-geminidesk-pill="segment"].mat-mdc-chip-selected,
 [data-geminidesk-pill="segment"].is-active {
-    background: rgba(255, 255, 255, 0.16) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    color: #FFFFFF !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22) !important;
+    background: var(--gd-pill-active-bg) !important;
+    border: 1px solid var(--gd-pill-active-border) !important;
+    color: var(--gd-pill-active-text) !important;
+    box-shadow: var(--gd-pill-active-shadow) !important;
 }
 
-/* --- 4d) Seamless Dark Slate Sidebar (matches titlebar #0F1014 like Antigravity) --- */
-bard-sidenav,
-.mat-drawer.mat-sidenav,
-side-navigation-content {
-    --gem-sys-color--surface: #0F1014 !important;
-    --lumi-sys-color--surface: #0F1014 !important;
-    --gem-sys-color--surface-container-low: #0F1014 !important;
-    --gem-sys-color--surface-container: #0F1014 !important;
-    --mat-sys-surface: #0F1014 !important;
-    background: #0F1014 !important;
-    background-color: #0F1014 !important;
-    backdrop-filter: blur(28px) saturate(135%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(135%) !important;
-}
-
+/* --- 4e) Native Floating Sidebar Card (Frosted Glass + Pure-GPU 90/120fps on Desktop) --- */
 bard-sidenav,
 .mat-drawer.mat-sidenav {
-    border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+    --gem-sys-color--surface: transparent !important;
+    --lumi-sys-color--surface: transparent !important;
+    --gem-sys-color--surface-container-low: transparent !important;
+    --gem-sys-color--surface-container: transparent !important;
+    --mat-sys-surface: transparent !important;
+    background: var(--gd-sidebar-bg) !important;
+    background-color: var(--gd-sidebar-bg) !important;
+    backdrop-filter: var(--gd-sidebar-blur) !important;
+    -webkit-backdrop-filter: var(--gd-sidebar-blur) !important;
+    border: 1px solid var(--gd-sidebar-border) !important;
+    border-radius: 22px !important;
+    box-shadow: var(--gd-sidebar-shadow) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    transition: none !important;
 }
 
-/* Prevent double opaque gray layers inside sidebar */
+/* Fully circular pill ends when the left sidebar is collapsed */
+bard-sidenav:not(.sidenav-open):not(.gd-hold-open-width),
+bard-sidenav.collapsed:not(.gd-hold-open-width),
+.mat-drawer.mat-sidenav:not(.sidenav-open):not(.gd-hold-open-width) {
+    border-radius: 9999px !important;
+}
+
+/* Desktop floating card & zero-reflow decoupled layout (preserves mobile/MiniChat drawer below 960px) */
+@media (min-width: 960px) {
+    bard-sidenav,
+    .mat-drawer.mat-sidenav {
+        position: fixed !important;
+        top: 10px !important;
+        left: 10px !important;
+        margin: 0 !important;
+        height: calc(100vh - 20px) !important;
+        z-index: 20 !important;
+        contain: layout style !important;
+    }
+
+    [dir="rtl"] bard-sidenav,
+    [dir="rtl"] .mat-drawer.mat-sidenav {
+        left: auto !important;
+        right: 10px !important;
+    }
+
+    bard-sidenav.gd-hold-open-width {
+        width: var(--gd-sidenav-open-w, 288px) !important;
+        min-width: var(--gd-sidenav-open-w, 288px) !important;
+        max-width: var(--gd-sidenav-open-w, 288px) !important;
+    }
+
+    bard-sidenav.gd-gpu-animating {
+        will-change: clip-path !important;
+    }
+
+    /* Crisp right-edge rounded border cap riding along the clip-path edge during GPU glide */
+    bard-sidenav::after {
+        content: "";
+        position: absolute;
+        top: -1px;
+        bottom: -1px;
+        right: -1px;
+        width: 24px;
+        border-top: 1px solid var(--gd-sidebar-border);
+        border-right: 1px solid var(--gd-sidebar-border);
+        border-bottom: 1px solid var(--gd-sidebar-border);
+        border-radius: 0 22px 22px 0;
+        pointer-events: none;
+        opacity: 0;
+        z-index: 5;
+    }
+
+    [dir="rtl"] bard-sidenav::after {
+        right: auto;
+        left: -1px;
+        border-right: none;
+        border-left: 1px solid var(--gd-sidebar-border);
+        border-radius: 22px 0 0 22px;
+    }
+
+    bard-sidenav.gd-gpu-animating::after {
+        opacity: 1;
+        will-change: transform;
+    }
+
+    /* Keep collapsed icon rail anchored to closed width while outer card glides shut via clip-path */
+    bard-sidenav.collapsed.gd-hold-open-width side-navigation-content,
+    bard-sidenav.collapsed.gd-hold-open-width .sidenav-with-history-container {
+        width: var(--gd-sidenav-closed-w, 52px) !important;
+        max-width: var(--gd-sidenav-closed-w, 52px) !important;
+    }
+
+    bard-sidenav-content {
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        padding-inline-start: var(--gd-content-closed-pad, 62px) !important;
+    }
+
+    bard-sidenav-container.gd-content-open > bard-sidenav-content {
+        padding-inline-start: var(--gd-content-open-pad, 298px) !important;
+    }
+
+    /* Keep Gemini's viewport-fixed top-left brand logo cleanly above the fixed sidebar card */
+    .side-nav-menu-button,
+    chat-app-side-nav-menu-button,
+    side-nav-sparkle-button,
+    bard-logo,
+    [data-test-id*="bard-logo" i],
+    [data-geminidesk-brand-logo="1"] {
+        z-index: 25 !important;
+    }
+
+    bard-logo,
+    [data-test-id*="bard-logo" i],
+    [data-geminidesk-brand-logo="1"] {
+        transform: translate(10px, 10px) !important;
+    }
+
+    [dir="rtl"] bard-logo,
+    [dir="rtl"] [data-test-id*="bard-logo" i],
+    [dir="rtl"] [data-geminidesk-brand-logo="1"] {
+        transform: translate(-10px, 10px) !important;
+    }
+}
+
+/* Eliminate 230+ simultaneous per-row opacity/visibility transitions inside sidebar & layout transitions on top-bar */
+bard-sidenav .label-and-badge,
+bard-sidenav .mat-mdc-list-item-meta,
+bard-sidenav .hovered-trailing-content,
+bard-sidenav expandable-section,
+bard-sidenav mat-nav-list,
+bard-sidenav .chat-history,
+bard-sidenav .chat-history-list,
+bard-sidenav .chat-history-list * {
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+}
+
+top-bar-actions {
+    transition: none !important;
+}
+
+/* Center user's circular account avatar precisely on the collapsed mini-rail axis */
+bard-sidenav:not(.sidenav-open) img,
+.mat-drawer.mat-sidenav:not(.sidenav-open) img,
+.sidenav-with-history-container:not(.expanded) img {
+    transform: translateX(-2.6px) !important;
+}
+
+/* Keep inner Angular sidenav wrappers completely transparent so there is only ONE crisp floating card */
+bard-sidenav .mat-drawer-inner-container,
+bard-sidenav side-navigation-content,
+side-navigation-content,
 bard-sidenav .sidenav-with-history-container,
 bard-sidenav .side-nav-scrollable-container,
 bard-sidenav .overflow-container,
@@ -329,112 +569,196 @@ side-navigation-content .side-nav-menu-button,
 side-navigation-v2 {
     background: transparent !important;
     background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
-/* Subtle glass highlight on hovered/selected sidebar nav items */
+/* Subtle highlight on hovered/selected sidebar nav items */
 bard-sidenav a:hover,
 bard-sidenav button:hover,
 side-navigation-content .conversation:hover {
-    background-color: rgba(255, 255, 255, 0.065) !important;
+    background-color: var(--gd-sidebar-hover) !important;
 }
 
 side-navigation-content .conversation.selected,
 bard-sidenav [aria-current="page"],
 bard-sidenav .selected {
-    background-color: rgba(255, 255, 255, 0.10) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+    background-color: var(--gd-sidebar-selected) !important;
+    box-shadow: var(--gd-sidebar-selected-shadow) !important;
 }
 
-/* --- 4e) User Prompt Bubbles --- */
+/* Isolate conversation turns so long chats stay 90/120fps fluid */
+.conversation-container,
+user-query,
+model-response {
+    contain: layout style !important;
+}
+
+/* --- 4f) User Prompt Bubbles --- */
 .user-query-bubble-with-background,
 user-query-content .user-query-bubble-with-background {
-    background: rgba(255, 255, 255, 0.08) !important;
-    backdrop-filter: blur(20px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(140%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.11) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
-    color: #FFFFFF !important;
+    background: var(--gd-bubble-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--gd-bubble-border) !important;
+    box-shadow: var(--gd-bubble-shadow) !important;
+    color: var(--gd-bubble-text) !important;
 }
 
-/* --- 4f) Tooltips — Crisp Readable Light Text on Neutral Dark Frosted Glass --- */
+/* --- 4g) Tooltips — Crisp Readable Frosted Glass --- */
 .mat-mdc-tooltip-surface,
 .mdc-tooltip__surface,
 .mat-mdc-tooltip .mdc-tooltip__surface,
 [role="tooltip"],
 [data-geminidesk-overlay="tooltip"] .mdc-tooltip__surface,
 [data-geminidesk-overlay="tooltip"] .mat-mdc-tooltip-surface {
-    background: rgba(18, 18, 18, 0.78) !important;
-    background-color: rgba(18, 18, 18, 0.78) !important;
-    color: #F1F3F4 !important;
+    background: var(--gd-tooltip-bg) !important;
+    background-color: var(--gd-tooltip-bg) !important;
+    color: var(--gd-tooltip-text) !important;
     backdrop-filter: blur(18px) saturate(140%) !important;
     -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border: 1px solid var(--gd-tooltip-border) !important;
     border-radius: 10px !important;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+    box-shadow: var(--gd-tooltip-shadow) !important;
 }
 
 .mat-mdc-tooltip-surface *,
 .mdc-tooltip__surface *,
 [role="tooltip"] *,
 [data-geminidesk-overlay="tooltip"] * {
-    color: #F1F3F4 !important;
+    color: var(--gd-tooltip-text) !important;
 }
 
-/* --- 4g) Menus, Submenus, Dropdowns, Popovers, Dialogs & Model Switcher (Translucent Frosted Glass) --- */
-/* Force all Material/Gemini surface container tokens transparent inside overlays so nested submenus never go solid */
+/* --- 4h) Menus, Submenus, Dropdowns, Popovers, Dialogs & Model Switcher --- */
 .cdk-overlay-container,
 .cdk-overlay-pane {
     --mat-menu-container-color: transparent !important;
+    --mat-dialog-container-color: transparent !important;
+    --mdc-dialog-container-color: transparent !important;
     --mat-sys-surface-container: transparent !important;
     --mat-sys-surface-container-low: transparent !important;
     --mat-sys-surface-container-high: transparent !important;
     --gem-sys-color--surface-container: transparent !important;
     --gem-sys-color--surface-container-low: transparent !important;
     --gem-sys-color--surface-container-high: transparent !important;
-    --gem-sys-color--surface-container-highest: rgba(255, 255, 255, 0.08) !important;
+    --gem-sys-color--surface-container-highest: var(--gd-overlay-highest) !important;
     --lumi-sys-color--surface-container: transparent !important;
     --lumi-sys-color--surface-container-low: transparent !important;
     --lumi-sys-color--surface-container-high: transparent !important;
-    --lumi-sys-color--surface-container-highest: rgba(255, 255, 255, 0.08) !important;
+    --lumi-sys-color--surface-container-highest: var(--gd-overlay-highest) !important;
+}
+
+/* Fix parent wrapper border-radius (20px) clipping child gem-menu rounded border corners (18px) */
+.cdk-overlay-pane > .container,
+.cdk-overlay-pane .popover-menu {
+    border-radius: 18px !important;
+    overflow: visible !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 .cdk-overlay-pane [data-geminidesk-overlay="glass-menu"],
 [data-geminidesk-overlay="glass-menu"],
 .cdk-overlay-pane .mat-mdc-menu-panel,
 .cdk-overlay-pane .mat-mdc-select-panel,
-.cdk-overlay-pane .mat-mdc-dialog-surface,
+.cdk-overlay-pane .mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]),
 .cdk-overlay-pane .mdc-menu-surface,
-.cdk-overlay-pane > div > .mat-mdc-menu-panel,
-.cdk-overlay-pane > .mat-mdc-menu-panel,
-.cdk-overlay-pane > .bard-mode-list-container,
-.cdk-overlay-pane > div > .bard-mode-list-container,
-.cdk-overlay-pane > .menu-inner-container,
-.cdk-overlay-pane > div > .menu-inner-container,
+.cdk-overlay-pane .bard-mode-list-container,
+.cdk-overlay-pane .menu-inner-container,
 .cdk-overlay-pane [role="menu"],
 .cdk-overlay-pane [role="listbox"],
 .mat-mdc-menu-panel,
-.mat-mdc-dialog-surface,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]),
 .mdc-menu-surface {
-    background: rgba(20, 20, 24, 0.56) !important;
-    background-color: rgba(20, 20, 24, 0.56) !important;
-    backdrop-filter: blur(22px) saturate(150%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    background: var(--gd-menu-bg) !important;
+    background-color: var(--gd-menu-bg) !important;
+    background-clip: padding-box !important;
+    backdrop-filter: var(--gd-menu-blur) !important;
+    -webkit-backdrop-filter: var(--gd-menu-blur) !important;
+    border: 1px solid var(--gd-menu-border) !important;
     border-radius: 18px !important;
+    box-sizing: border-box !important;
     overflow: hidden !important;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+    box-shadow: var(--gd-menu-shadow) !important;
 }
 
-/* Prevent opaque inner Angular wrappers INSIDE a glass menu from covering it (never strip the glass container itself) */
+/* Allow tall menus (such as the Settings menu with Location at bottom) to scroll cleanly instead of clipping */
+.cdk-overlay-pane .mat-mdc-menu-panel,
+.mat-mdc-menu-panel,
+.cdk-overlay-pane .mat-mdc-select-panel,
+.cdk-overlay-pane [role="listbox"] {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 8px !important;
+}
+
+.mat-mdc-menu-panel .mat-mdc-menu-content {
+    padding: 0 0 4px 0 !important;
+}
+
+/* Compact vertical rhythm inside Gemini's tall Settings dropdown so Location fits cleanly with bottom padding */
+.mat-mdc-menu-panel.desktop-settings-menu .mat-mdc-menu-item,
+.mat-mdc-menu-panel.desktop-settings-menu .nested-menu-item-wrapper {
+    min-height: 31px !important;
+    height: 31px !important;
+}
+
+.mat-mdc-menu-panel.desktop-settings-menu .settings-menu-section-header {
+    padding: 5px 12px 3px !important;
+    min-height: 0 !important;
+}
+
+/* Symmetrical inner padding for gem-menu (+ Upload / More tools & submenus) so hover pills never touch edges */
+.cdk-overlay-pane gem-menu,
+.cdk-overlay-pane .gem-menu {
+    padding: 8px !important;
+    box-sizing: border-box !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}
+
+/* Prevent opaque inner Angular wrappers INSIDE glass menus & dialogs from covering the blur or clashing radii */
 [data-geminidesk-overlay="glass-menu"] :is(.mat-mdc-menu-content, .bard-mode-list-container, .menu-inner-container, mat-action-list, .mdc-list):not([data-geminidesk-overlay="glass-menu"]),
-.mat-mdc-menu-panel :is(.mat-mdc-menu-content, .bard-mode-list-container, .menu-inner-container, mat-action-list, .mdc-list):not([data-geminidesk-overlay="glass-menu"]) {
+.mat-mdc-menu-panel :is(.mat-mdc-menu-content, .bard-mode-list-container, .menu-inner-container, mat-action-list, .mdc-list):not([data-geminidesk-overlay="glass-menu"]),
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) > .mat-mdc-dialog-component-host,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) > .mat-mdc-dialog-component-host > .container,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) > .mat-mdc-dialog-component-host > .content,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) > .mat-mdc-dialog-component-host > .dialog-container,
+.mat-mdc-dialog-surface project-instructions-editor > .container,
+.mat-mdc-dialog-surface project-create-sources-dialog > .content,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) .mdc-dialog__content,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) .mat-mdc-dialog-actions,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) .mdc-dialog__actions,
+.mat-mdc-dialog-surface:not([data-geminidesk-overlay="image-lightbox"]) .actions-container,
+.mat-mdc-dialog-surface project-instructions-editor .actions,
+.mat-mdc-dialog-surface project-instructions-editor .actions-container,
+.mat-mdc-dialog-surface project-instructions-editor .footer,
+.mat-mdc-dialog-surface project-instructions-editor .buttons-container,
+.mat-mdc-dialog-surface project-instructions-editor .dialog-actions,
+.mat-mdc-dialog-surface project-instructions-editor mat-dialog-actions {
     background: transparent !important;
     background-color: transparent !important;
+    border-radius: inherit !important;
     box-shadow: none !important;
     border: none !important;
 }
 
-/* Avoid double glass border when [role="menu"] sits directly inside .mat-mdc-menu-panel or glass-menu */
+/* Keep MDC dialog ::before transparent border from interfering with rounded outer hairline border */
+.mat-mdc-dialog-surface::before {
+    border: none !important;
+}
+
+/* Subtle glass surface for textareas inside frosted dialogs (e.g. Notebook settings instructions) */
+.mat-mdc-dialog-surface project-instructions-editor textarea,
+.mat-mdc-dialog-surface project-instructions-editor .instructions-container,
+.mat-mdc-dialog-surface project-instructions-editor .textarea-container {
+    background: var(--gd-dialog-input-bg) !important;
+    border-color: var(--gd-card-border) !important;
+}
+
 .mat-mdc-menu-panel > [role="menu"],
 .mat-mdc-menu-panel .mat-mdc-menu-content > [role="menu"],
 [data-geminidesk-overlay="glass-menu"] > [role="menu"] {
@@ -446,42 +770,144 @@ user-query-content .user-query-bubble-with-background {
     box-shadow: none !important;
 }
 
-/* Rounded menu items so hover highlights NEVER show square corners */
 [data-geminidesk-overlay="glass-menu"] .mat-mdc-menu-item,
 [data-geminidesk-overlay="glass-menu"] [role="menuitem"],
-[data-geminidesk-overlay="glass-menu"] button,
+[data-geminidesk-overlay="glass-menu"] [role="menuitemradio"],
+[data-geminidesk-overlay="glass-menu"] gem-menu-item,
+[data-geminidesk-overlay="glass-menu"] gem-menu-item-content,
 .mat-mdc-menu-panel .mat-mdc-menu-item,
 .mat-mdc-menu-panel [role="menuitem"] {
     border-radius: 12px !important;
-    overflow: hidden !important;
 }
 
-[data-geminidesk-overlay="glass-menu"] button:hover,
+[data-geminidesk-overlay="glass-menu"] .mat-mdc-menu-item:hover,
 [data-geminidesk-overlay="glass-menu"] [role="menuitem"]:hover,
+[data-geminidesk-overlay="glass-menu"] [role="menuitemradio"]:hover,
 .mat-mdc-menu-panel .mat-mdc-menu-item:hover {
-    background: rgba(255, 255, 255, 0.09) !important;
+    background: var(--gd-menu-hover) !important;
     border-radius: 12px !important;
 }
 
-/* --- 4g) Starter Prompt / Suggestion Cards --- */
+/* --- 4h-2) "Ask Gemini" Text Selection Popup — Single Clean Frosted Pill (No Nested Border) --- */
+highlight-to-ask-menu,
+highlight-to-ask-menu[data-geminidesk-overlay] {
+    display: inline-flex !important;
+    align-items: center !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 9999px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+}
+
+highlight-to-ask-menu gem-button.ask-gemini-button {
+    display: inline-flex !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 9999px !important;
+    overflow: visible !important;
+}
+
+highlight-to-ask-menu gem-button.ask-gemini-button > button,
+highlight-to-ask-menu button {
+    background: var(--gd-menu-bg) !important;
+    background-color: var(--gd-menu-bg) !important;
+    background-clip: padding-box !important;
+    backdrop-filter: var(--gd-menu-blur) !important;
+    -webkit-backdrop-filter: var(--gd-menu-blur) !important;
+    border: 1px solid var(--gd-menu-border) !important;
+    border-radius: 9999px !important;
+    box-shadow: var(--gd-menu-shadow) !important;
+    overflow: hidden !important;
+}
+
+highlight-to-ask-menu gem-button.ask-gemini-button > button:hover,
+highlight-to-ask-menu button:hover {
+    background: var(--gd-menu-hover) !important;
+}
+
+/* --- 4h-3) Chat Image Lightbox Viewer — High-Contrast Frosted Close/Back Pill --- */
+.image-expansion-dialog-panel .mat-mdc-dialog-surface,
+.mat-mdc-dialog-surface[data-geminidesk-overlay="image-lightbox"] {
+    background: transparent !important;
+    background-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--gd-menu-border) !important;
+    border-radius: 20px !important;
+    overflow: hidden !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65) !important;
+}
+
+expansion-dialog .arrow-back-container {
+    display: flex !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    pointer-events: none !important;
+}
+
+expansion-dialog .arrow-back-container .dialog-title {
+    display: inline-flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    gap: 4px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: calc(100% - 24px) !important;
+    padding: 3px 16px 3px 4px !important;
+    border-radius: 9999px !important;
+    background: rgba(15, 16, 20, 0.78) !important;
+    background-color: rgba(15, 16, 20, 0.78) !important;
+    backdrop-filter: blur(16px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.48) !important;
+    color: #FFFFFF !important;
+    pointer-events: auto !important;
+}
+
+expansion-dialog .arrow-back-container .arrow-back-button button,
+expansion-dialog .arrow-back-container .image-title,
+expansion-dialog .arrow-back-container .title,
+expansion-dialog .arrow-back-container mat-icon {
+    color: #FFFFFF !important;
+}
+
+expansion-dialog .arrow-back-container .arrow-back-button button {
+    border-radius: 9999px !important;
+}
+
+expansion-dialog .arrow-back-container .arrow-back-button button:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* --- 4i) Starter Prompt / Suggestion Cards --- */
 .suggestion-card,
 zero-state-suggestion-card,
 .prompt-suggestion-button {
-    background: rgba(255, 255, 255, 0.04) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    backdrop-filter: blur(18px) saturate(135%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+    background: var(--gd-card-bg) !important;
+    border: 1px solid var(--gd-card-border) !important;
+    box-shadow: var(--gd-card-shadow) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     transition: background-color 160ms ease, border-color 160ms ease !important;
 }
 
 .suggestion-card:hover,
 zero-state-suggestion-card:hover,
 .prompt-suggestion-button:hover {
-    background: rgba(255, 255, 255, 0.09) !important;
-    border-color: rgba(255, 255, 255, 0.15) !important;
+    background: var(--gd-card-hover-bg) !important;
+    border-color: var(--gd-card-hover-border) !important;
 }
 
-/* --- 4h) Subtle Dark Glass Scrollbars --- */
+/* --- 4j) Subtle Adaptive Scrollbars --- */
 ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -492,15 +918,15 @@ zero-state-suggestion-card:hover,
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--gd-scroll-thumb);
     border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.24);
+    background: var(--gd-scroll-thumb-hover);
 }
 
-/* --- 4i) Seamless Sidebar "Gemini | Agent" Frosted Segmented Switcher (matches Chat | Task pill) --- */
+/* --- 4k) Seamless Sidebar "Gemini | Agent" Segmented Switcher --- */
 [data-geminidesk-mode-switch="wrap"] {
     width: 100% !important;
     margin: 0 0 10px 0 !important;
@@ -523,11 +949,11 @@ bard-sidenav:not(.sidenav-open) [data-geminidesk-mode-switch="wrap"],
     padding: 3px !important;
     box-sizing: border-box !important;
     border-radius: 9999px !important;
-    background: rgba(255, 255, 255, 0.055) !important;
-    backdrop-filter: blur(22px) saturate(145%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
-    border: 1px solid rgba(255, 255, 255, 0.13) !important;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+    background: var(--gd-switch-pill-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--gd-switch-pill-border) !important;
+    box-shadow: var(--gd-switch-pill-shadow) !important;
 }
 
 [data-geminidesk-mode-switch="thumb"] {
@@ -540,9 +966,9 @@ bard-sidenav:not(.sidenav-open) [data-geminidesk-mode-switch="wrap"],
     pointer-events: none !important;
     z-index: 0 !important;
     box-sizing: border-box !important;
-    background: rgba(255, 255, 255, 0.16) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 8px rgba(0, 0, 0, 0.22) !important;
+    background: var(--gd-switch-thumb-bg) !important;
+    border: 1px solid var(--gd-switch-thumb-border) !important;
+    box-shadow: var(--gd-switch-thumb-shadow) !important;
     transform: translateX(0%) !important;
     transition: transform 145ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     will-change: transform !important;
@@ -569,7 +995,7 @@ bard-sidenav [data-geminidesk-mode-switch="btn"],
     background: transparent !important;
     background-color: transparent !important;
     box-shadow: none !important;
-    color: rgba(255, 255, 255, 0.68) !important;
+    color: var(--gd-switch-text) !important;
     font-family: 'Google Sans Flex', 'Google Sans', 'Segoe UI', sans-serif !important;
     font-size: 13px !important;
     font-weight: 500 !important;
@@ -590,14 +1016,14 @@ bard-sidenav [data-geminidesk-mode-switch="btn"]:hover,
 [data-geminidesk-mode-switch="btn"]:hover {
     background: transparent !important;
     background-color: transparent !important;
-    color: rgba(255, 255, 255, 0.94) !important;
+    color: var(--gd-switch-hover-text) !important;
 }
 
 bard-sidenav [data-geminidesk-mode-switch="btn"][aria-selected="true"],
 [data-geminidesk-mode-switch="btn"][aria-selected="true"] {
     background: transparent !important;
     background-color: transparent !important;
-    color: #FFFFFF !important;
+    color: var(--gd-switch-active-text) !important;
 }
 
 [data-geminidesk-mode-switch="btn"] svg {
